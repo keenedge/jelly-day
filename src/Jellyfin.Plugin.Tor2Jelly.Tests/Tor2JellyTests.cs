@@ -137,6 +137,7 @@ public class Tor2JellyTests
         Assert.Equal(Convert.ToBase64String(TorrentBytes), call.Args[1]);
         Assert.Equal("d.directory.set=\"/home/thrag/files/Movies/Dune Part Two (2024)\"", call.Args[2]);
         Assert.Equal("d.custom1.set=\"tor2jelly\"", call.Args[3]);
+        Assert.Equal(4, call.Args.Count); // no user given: no d.custom.set
         Assert.Equal("Basic dTpw", fake.Requests[^1].Authorization);
         Assert.Equal("0.9.8", await svc.PingRTorrentAsync(CancellationToken.None));
     }
@@ -160,6 +161,39 @@ public class Tor2JellyTests
         // Value from the Python service's info_hash() for the same bytes.
         Assert.Equal("444AD1DBC3ED04D8187A6D807A5DC581225B1308", RTorrentClient.InfoHash(TorrentBytes));
         Assert.Throws<RTorrentException>(() => RTorrentClient.InfoHash(Encoding.ASCII.GetBytes("d3:foo3:bare")));
+    }
+
+    [Fact]
+    public async Task Downloads_lists_only_our_label_with_status()
+    {
+        static string Row(string hash, string name, string label, string user, long size, long done, long down, int state, int active, int complete, string msg = "")
+            => "<value><array><data>" + string.Concat(new object[] { hash, name, label, user, size, done, down, 0, state, active, complete, 0, msg, "/home/thrag/files/Shows/X", 1733400000 }
+                .Select(v => v is string str ? $"<value><string>{str}</string></value>" : $"<value><i8>{v}</i8></value>")) + "</data></array></value>";
+        var body = "<?xml version=\"1.0\"?><methodResponse><params><param><value><array><data>"
+            + Row("A", "Show.S01E01", "tor2jelly", "kid", 1000, 250, 100, 1, 1, 0)
+            + Row("B", "Movie.2024", "tor2jelly", "", 1000, 1000, 0, 1, 1, 1)
+            + Row("C", "Other.Thing", "manual", "", 1000, 10, 0, 1, 1, 0)
+            + Row("D", "Paused.One", "tor2jelly", "kid", 1000, 10, 0, 1, 0, 0, "Tracker: timed out")
+            + "</data></array></value></param></params></methodResponse>";
+        string? sent = null;
+        var fake = new FakeHttp().Route("xmlrpc", req =>
+        {
+            sent = req.Content!.ReadAsStringAsync().Result;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+        var cfg = new PluginConfiguration { RtXmlRpcUrl = "https://box.example/xmlrpc", RtUsername = "u", RtPassword = "p" };
+        var svc = new Tor2JellyService(new HttpClient(fake), () => cfg, new SearchCache());
+        var list = await svc.ListDownloadsAsync(CancellationToken.None);
+        Assert.Contains("<methodName>d.multicall2</methodName>", sent, StringComparison.Ordinal);
+        Assert.Contains("d.custom=t2j_user", sent, StringComparison.Ordinal);
+        // Unfinished first (same start time here, so by name), finished last; the "manual" label is left out.
+        Assert.Equal(["Paused.One", "Show.S01E01", "Movie.2024"], list.Select(d => d.Name));
+        Assert.Equal(["Paused", "Downloading", "Seeding"], list.Select(d => d.Status));
+        Assert.Equal("kid", list[1].RequestedBy);
+        Assert.Equal("Tracker: timed out", list[0].Message);
+        var dto = Api.DownloadDto.From(list[1]);
+        Assert.Equal(0.25, dto.Progress);
+        Assert.Equal(7, dto.Eta);
     }
 
     [Fact]

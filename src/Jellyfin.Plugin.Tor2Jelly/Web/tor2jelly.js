@@ -25,7 +25,10 @@
     var overlay = null;
     var lastFocus = null;
     var noHeaderSince = 0;
-    var state = { q: '', type: '', free: false, results: [], armed: null, busy: false };
+    var state = { q: '', type: '', free: false, results: [], armed: null, busy: false, view: 'search' };
+    var dlTimer = null;
+    var SEARCH_HINT = 'Pick a result, then press OK (or click) twice to send it to the seedbox. Back closes this screen.';
+    var DL_HINT = 'What has been sent to the seedbox, refreshed every few seconds. Back closes this screen.';
 
     // ---------- plumbing ----------
 
@@ -178,6 +181,9 @@
             '.t2j-sent .t2j-act{color:#81c784;}',
             '.t2j-failed .t2j-act{color:#ff8a80;}',
             '.t2j-hint{padding:0 3% 10px;color:#777;font-size:15px;}',
+            '.t2j-bar{height:10px;margin-top:10px;border-radius:5px;background:#333c45;overflow:hidden;}',
+            '.t2j-bar>div{height:100%;background:#00a4dc;}',
+            '.t2j-bar>div.t2j-done{background:#2e7d32;}',
             '.t2j-headerbtn svg{display:block;}',
             '.t2j-modern{background:none;border:0;color:inherit;padding:12px;margin:0 2px;border-radius:50%;cursor:pointer;display:-webkit-inline-flex;display:inline-flex;}',
             '.t2j-modern:hover,.t2j-modern:focus{background:rgba(255,255,255,.1);outline:none;}',
@@ -318,14 +324,20 @@
             '<button type="button" class="t2j-f t2j-btn2" data-type="movies">Movies</button>' +
             '<button type="button" class="t2j-f t2j-btn2" data-type="tv">TV</button>' +
             '<button type="button" class="t2j-f t2j-btn2" data-act="free">Freeleech only</button>' +
+            '<button type="button" class="t2j-f t2j-btn2" data-act="downloads">Downloads</button>' +
             '<button type="button" class="t2j-f t2j-btn2" data-act="close">Close</button>' +
             '</div>' +
             '<div class="t2j-msg" aria-live="polite"></div>' +
-            '<div class="t2j-hint">Pick a result, then press OK (or click) twice to send it to the seedbox. Back closes this screen.</div>' +
+            '<div class="t2j-hint"></div>' +
             '<div class="t2j-list"></div>';
         document.body.appendChild(overlay);
         overlay.addEventListener('click', onClick, false);
         q().value = state.q;
+        if (state.view === 'downloads') {
+            showDownloads();
+            focusEl(overlay.querySelector('[data-act="downloads"]'));
+            return;
+        }
         syncToggles();
         renderResults();
         if (status && !status.canSearch) {
@@ -340,6 +352,7 @@
         }
         overlay.parentNode.removeChild(overlay);
         overlay = null;
+        stopTimer();
         state.armed = null;
         if (standalone) {
             window.location.href = root + 'web/';
@@ -364,6 +377,9 @@
         for (var i = 0; i < types.length; i++) {
             (types[i].getAttribute('data-type') === state.type ? addClass : removeClass)(types[i], 't2j-on');
         }
+        var dl = overlay.querySelector('[data-act="downloads"]');
+        (state.view === 'downloads' ? addClass : removeClass)(dl, 't2j-on');
+        overlay.querySelector('.t2j-hint').textContent = state.view === 'downloads' ? DL_HINT : SEARCH_HINT;
         var free = overlay.querySelector('[data-act="free"]');
         (state.free ? addClass : removeClass)(free, 't2j-on');
         free.setAttribute('aria-pressed', state.free ? 'true' : 'false');
@@ -381,6 +397,9 @@
         }
         state.busy = true;
         state.armed = null;
+        state.view = 'search';
+        stopTimer();
+        syncToggles();
         message('Searching for “' + state.q + '”…');
         var url = 'Tor2Jelly/Search?q=' + encodeURIComponent(state.q) + (state.free ? '&free=true' : '') + (state.type ? '&type=' + state.type : '');
         api('GET', url, null, function (err, data) {
@@ -446,9 +465,90 @@
                 act.textContent = 'Failed: ' + err;
             } else {
                 addClass(row, 't2j-sent');
-                act.textContent = '✓ Sent to the seedbox: ' + ((data && data.directory) || '');
+                act.textContent = '✓ Sent to the seedbox: ' + ((data && data.directory) || '') + '. Follow it on the Downloads tab.';
             }
         });
+    }
+
+    function backToSearch() {
+        if (state.q) {
+            search();
+            return;
+        }
+        state.view = 'search';
+        stopTimer();
+        syncToggles();
+        message('');
+        renderResults();
+    }
+
+    function stopTimer() {
+        if (dlTimer) {
+            clearInterval(dlTimer);
+            dlTimer = null;
+        }
+    }
+
+    function showDownloads() {
+        state.view = 'downloads';
+        disarm();
+        syncToggles();
+        overlay.querySelector('.t2j-list').innerHTML = '';
+        message('Loading downloads\u2026');
+        loadDownloads();
+        stopTimer();
+        dlTimer = setInterval(loadDownloads, 5000);
+    }
+
+    function loadDownloads() {
+        api('GET', 'Tor2Jelly/Downloads', null, function (err, data) {
+            if (!overlay || state.view !== 'downloads') { return; }
+            if (err) {
+                message(err, true);
+                return;
+            }
+            var list = (data && data.downloads) || [];
+            var busy = 0;
+            for (var i = 0; i < list.length; i++) { if (list[i].progress < 1) { busy++; } }
+            message(list.length ? list.length + ' sent to the seedbox, ' + busy + ' still downloading.' : 'Nothing has been sent yet.');
+            renderDownloads(list);
+        });
+    }
+
+    function duration(s) {
+        if (s < 60) { return Math.max(1, Math.round(s)) + ' s'; }
+        if (s < 3600) { return Math.round(s / 60) + ' min'; }
+        if (s < 86400) { return Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min'; }
+        return Math.round(s / 86400) + ' days';
+    }
+
+    function renderDownloads(list) {
+        var box = overlay.querySelector('.t2j-list');
+        // Keep the remote's place across refreshes.
+        var focused = document.activeElement;
+        var focusIndex = focused && focused.getAttribute && focused.getAttribute('data-d') !== null ? parseInt(focused.getAttribute('data-d'), 10) : -1;
+        var scroll = box.scrollTop;
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+            var d = list[i];
+            var pct = Math.floor((d.progress || 0) * 1000) / 10;
+            var bits = [esc(d.status), pct + '%', humanSize(d.completed) + ' of ' + humanSize(d.size)];
+            if (d.downRate > 0) { bits.push(humanSize(d.downRate) + '/s'); }
+            if (d.eta) { bits.push(duration(d.eta) + ' left'); }
+            if (d.requestedBy) { bits.push('sent by ' + esc(d.requestedBy)); }
+            html += '<button type="button" class="t2j-f t2j-row t2j-dl" data-d="' + i + '">' +
+                '<div class="t2j-name">' + esc(d.name) + '</div>' +
+                '<div class="t2j-meta">' + bits.join(' \u00b7 ') + '</div>' +
+                '<div class="t2j-bar"><div class="' + (d.progress >= 1 ? 't2j-done' : '') + '" style="width:' + pct + '%"></div></div>' +
+                (d.message ? '<div class="t2j-warn">' + esc(d.message) + '</div>' : '') +
+                '</button>';
+        }
+        box.innerHTML = html;
+        box.scrollTop = scroll;
+        if (focusIndex >= 0) {
+            var again = box.querySelector('[data-d="' + Math.min(focusIndex, list.length - 1) + '"]');
+            if (again) { try { again.focus(); } catch (e) { /* ignore */ } }
+        }
     }
 
     function disarm() {
@@ -468,9 +568,10 @@
         }
         var act = el.getAttribute('data-act');
         if (act === 'search') { search(); return; }
+        if (act === 'downloads') { showDownloads(); return; }
         if (act === 'close') { close(); return; }
-        if (act === 'free') { state.free = !state.free; syncToggles(); if (state.q) { search(); } return; }
-        if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); syncToggles(); if (state.q) { search(); } return; }
+        if (act === 'free') { state.free = !state.free; backToSearch(); return; }
+        if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); backToSearch(); return; }
         if (el.hasAttribute('data-i')) { rowAction(el); }
     }
 

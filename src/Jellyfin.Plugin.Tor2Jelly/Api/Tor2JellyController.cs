@@ -90,7 +90,7 @@ public class Tor2JellyController : ControllerBase
 
         try
         {
-            var (torrent, directory) = await _service.GrabAsync(request.Id, ct).ConfigureAwait(false);
+            var (torrent, directory) = await _service.GrabAsync(request.Id, User.Identity?.Name ?? string.Empty, ct).ConfigureAwait(false);
             _logger.LogInformation("Tor2Jelly: {User} sent {Name} to rtorrent ({Directory})", User.Identity?.Name, torrent.Name, directory);
             return new GrabResultDto(torrent.Name, directory);
         }
@@ -101,6 +101,28 @@ public class Tor2JellyController : ControllerBase
         catch (Exception ex) when (ex is TorrentDayException or RTorrentException)
         {
             _logger.LogWarning("Tor2Jelly send failed: {Message}", ex.Message);
+            return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
+        }
+    }
+
+    /// <summary>Lists what Jelly Day has sent to rtorrent, with progress.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Downloads.</returns>
+    [HttpGet("Downloads")]
+    public async Task<ActionResult<DownloadsDto>> Downloads(CancellationToken ct = default)
+    {
+        if (!IsAllowed())
+        {
+            return Problem403();
+        }
+
+        try
+        {
+            var list = await _service.ListDownloadsAsync(ct).ConfigureAwait(false);
+            return new DownloadsDto(list.Select(DownloadDto.From).ToList());
+        }
+        catch (RTorrentException ex)
+        {
             return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
         }
     }
@@ -197,6 +219,43 @@ public record ResultDto(int Id, string Name, string Category, string Kind, long 
     public static ResultDto From(Ranked r) => new(
         r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
         r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning);
+}
+
+/// <summary>Downloads list.</summary>
+/// <param name="Downloads">Unfinished first, newest first.</param>
+public record DownloadsDto(IReadOnlyList<DownloadDto> Downloads);
+
+/// <summary>One download, as shown to users.</summary>
+/// <param name="Name">Torrent name.</param>
+/// <param name="Status">Downloading, Waiting for peers, Paused, Stopped, Checking, Seeding or Done.</param>
+/// <param name="Progress">0 to 1.</param>
+/// <param name="Size">Total bytes.</param>
+/// <param name="Completed">Bytes done.</param>
+/// <param name="DownRate">Bytes/s.</param>
+/// <param name="UpRate">Bytes/s.</param>
+/// <param name="Eta">Seconds left at the current speed, or null.</param>
+/// <param name="RequestedBy">Who sent it.</param>
+/// <param name="Message">rtorrent's message, if any.</param>
+/// <param name="Folder">Folder name (last part of the path).</param>
+/// <param name="StartedAt">Unix seconds, 0 if unknown.</param>
+public record DownloadDto(string Name, string Status, double Progress, long Size, long Completed, long DownRate, long UpRate, long? Eta, string RequestedBy, string Message, string Folder, long StartedAt)
+{
+    /// <summary>Maps a download.</summary>
+    /// <param name="d">Download.</param>
+    /// <returns>The DTO.</returns>
+    public static DownloadDto From(Download d) => new(
+        d.Name,
+        d.Status,
+        d.Size > 0 ? Math.Round((double)d.Completed / d.Size, 4) : 0,
+        d.Size,
+        d.Completed,
+        d.DownRate,
+        d.UpRate,
+        !d.Complete && d.DownRate > 0 ? (d.Size - d.Completed) / d.DownRate : null,
+        d.RequestedBy,
+        d.Message,
+        d.Directory.TrimEnd('/').Split('/').LastOrDefault() ?? string.Empty,
+        d.StartedAt);
 }
 
 /// <summary>Send request.</summary>
