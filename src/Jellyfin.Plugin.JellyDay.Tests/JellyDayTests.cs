@@ -143,6 +143,15 @@ public class JellyDayTests
     }
 
     [Fact]
+    public void Web_script_stays_on_while_either_web_feature_is_on()
+    {
+        Assert.True(new PluginConfiguration().ShowInJellyfinSearch);
+        Assert.True(new PluginConfiguration { InjectWebButton = false }.NeedsWebScript);
+        Assert.True(new PluginConfiguration { ShowInJellyfinSearch = false }.NeedsWebScript);
+        Assert.False(new PluginConfiguration { InjectWebButton = false, ShowInJellyfinSearch = false }.NeedsWebScript);
+    }
+
+    [Fact]
     public async Task Movies_and_tv_filters_use_those_categories()
     {
         var fake = new FakeHttp().Route("t.json", Json([]));

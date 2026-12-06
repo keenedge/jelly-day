@@ -10,6 +10,10 @@ Search TorrentDay from inside Jellyfin and send a release to rtorrent on your se
 - **Every signed-in user** (or only the users you list) gets a download-arrow button in Jellyfin's top bar.
   It opens a full-screen search: type, pick a result, press OK/click twice, and it's sent to rtorrent, labelled
   `jelly-day`, into `Shows/<Series Name>/` or `Movies/<Movie Name (Year)>/`.
+- Jellyfin's own **search page** gets a **Torrents** section under the usual Movies, Shows, Episodes...
+  results: type in the normal search box and the TorrentDay matches (best first) show up at the bottom. Press
+  OK/click twice on one to send it, or "Show all" to open the full search screen with the same results.
+  Admins can turn this off with "Add a Torrents section to Jellyfin's search results".
 - A **Downloads** tab on the same screen shows what's been sent: progress, speed, time left, status
   (downloading, paused, seeding...) and who sent it, refreshed every few seconds.
 - The search screen works with a TV remote: arrows move, OK selects, Back closes. The LG webOS app loads
@@ -65,6 +69,10 @@ get in the way. Installing the optional File Transformation plugin gives it a se
 - `GET /JellyDay/Downloads` lists rtorrent's torrents with the plugin's label (one `d.multicall2` call).
   The sender's Jellyfin username is stored on the torrent as `d.custom=jd_user`.
 - `GET /JellyDay/Health` (admins only) checks the rtorrent connection.
+- Jellyfin 12's search providers can only return library items, so the Torrents section is added by the
+  browser script: it finds Jellyfin's search box (`.searchfields-txtSearch`, the same in the desktop, TV and
+  mobile layouts), searches TorrentDay 0.7 s after typing stops, and keeps its section as the last one on the
+  page while Jellyfin redraws its own.
 - The browser script is plain ES5 so it runs on older TVs, and calls the API with the user's own token.
 
 ## Build and test

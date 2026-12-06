@@ -52,7 +52,7 @@ public class IndexHtmlStartupFilter : IStartupFilter
 
     private async Task InjectAsync(HttpContext context, Func<Task> next)
     {
-        if (!IsIndexRequest(context.Request) || Plugin.Instance?.Configuration.InjectWebButton == false)
+        if (!IsIndexRequest(context.Request) || Plugin.Instance?.Configuration.NeedsWebScript == false)
         {
             await next().ConfigureAwait(false);
             return;

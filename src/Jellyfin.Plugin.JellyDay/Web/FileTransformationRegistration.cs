@@ -32,7 +32,7 @@ public class FileTransformationRegistration : IHostedService
     public static string TransformIndexHtml(TransformPayload payload)
     {
         var contents = payload?.Contents ?? string.Empty;
-        return Plugin.Instance?.Configuration.InjectWebButton == false ? contents : WebAssets.InjectInto(contents);
+        return Plugin.Instance?.Configuration.NeedsWebScript == false ? contents : WebAssets.InjectInto(contents);
     }
 
     /// <inheritdoc />
