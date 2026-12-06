@@ -183,27 +183,43 @@
             '</div></button>';
     }
 
-    // "Seasons 1–5 · 37 torrents" for a title's results.
+    // "Seasons 2, 5 · 3 releases (+2 copies)" for a title's results: the seasons that are really there and
+    // the rows the card opens to, with the extra copies under +N counted apart.
     function groupSummary(rows) {
-        var torrents = 0;
-        var lo = null;
-        var hi = null;
+        var copies = 0;
+        var seen = {};
+        var seasons = [];
         var series = false;
         for (var i = 0; i < rows.length; i++) {
             var r = rows[i];
-            torrents += 1 + (r.copies || []).length;
-            if (r.pack === 'series') { series = true; }
+            copies += (r.copies || []).length;
+            if (r.pack === 'series' && r.season == null) { series = true; }
             if (r.season != null) {
                 var end = r.seasonEnd != null ? r.seasonEnd : r.season;
-                lo = lo === null ? r.season : Math.min(lo, r.season);
-                hi = hi === null ? end : Math.max(hi, end);
+                for (var n = r.season; n <= end && n - r.season < 50; n++) {
+                    if (!seen[n]) { seen[n] = true; seasons.push(n); }
+                }
             }
         }
+        seasons.sort(function (a, b) { return a - b; });
         var parts = [];
         if (series) { parts.push('Complete series'); }
-        if (lo !== null) { parts.push(lo === hi ? 'Season ' + lo : 'Seasons ' + lo + '–' + hi); }
-        parts.push(torrents + (torrents === 1 ? ' torrent' : ' torrents'));
+        if (seasons.length) { parts.push((seasons.length === 1 ? 'Season ' : 'Seasons ') + seasonList(seasons)); }
+        parts.push(rows.length + (rows.length === 1 ? ' release' : ' releases') +
+            (copies ? ' (+' + copies + (copies === 1 ? ' copy)' : ' copies)') : ''));
         return parts.join(' · ');
+    }
+
+    // [1,2,3,5] -> "1–3, 5"
+    function seasonList(list) {
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var j = i;
+            while (j + 1 < list.length && list[j + 1] === list[j] + 1) { j++; }
+            out.push(j > i ? list[i] + '–' + list[j] : String(list[i]));
+            i = j;
+        }
+        return out.join(', ');
     }
 
     function toggleGroup(btn, root) {
