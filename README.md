@@ -10,10 +10,10 @@ Search TorrentDay from inside Jellyfin and send a release to rtorrent on your se
 - **Every signed-in user** (or only the users you list) gets a download-arrow button in Jellyfin's top bar.
   It opens a full-screen search: type, pick a result, press OK/click twice, and it's sent to rtorrent, labelled
   `jelly-day`, into `Shows/<Series Name>/` or `Movies/<Movie Name (Year)>/`.
-- Jellyfin's own **search page** gets a **Torrents** section under the usual Movies, Shows, Episodes...
+- Optionally, Jellyfin's own **search page** gets a **Torrents** section under the usual Movies, Shows, Episodes...
   results: type in the normal search box and the TorrentDay matches (best first) show up at the bottom. Press
   OK/click twice on one to send it, or "Show all" to open the full search screen with the same results.
-  Admins can turn this off with "Add a Torrents section to Jellyfin's search results".
+  It is off by default; admins turn it on with "Add a Torrents section to Jellyfin's search results".
 - A **Downloads** tab on the same screen shows what's been sent: progress, speed, time left, status
   (downloading, paused, seeding...) and who sent it, refreshed every few seconds.
 - The search screen works with a TV remote: arrows move, OK selects, Back closes. The LG webOS app loads
