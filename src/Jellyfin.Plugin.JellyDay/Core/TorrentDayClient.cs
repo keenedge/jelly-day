@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -96,19 +97,56 @@ public class TorrentDayClient
         }
 
         var body = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        return ParseResults(body);
+    }
+
+    /// <summary>Reads t.json. Tolerates what strict JSON rejects but TorrentDay sometimes sends in release
+    /// names: invalid UTF-8 and raw control characters.</summary>
+    /// <param name="body">Response body.</param>
+    /// <returns>Unranked results.</returns>
+    internal static List<Torrent> ParseResults(byte[] body)
+    {
+        JsonDocument doc;
         try
         {
-            using var doc = JsonDocument.Parse(body);
+            doc = JsonDocument.Parse(body);
+        }
+        catch (JsonException first)
+        {
+            var text = Encoding.UTF8.GetString(body).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            if (!text.StartsWith('['))
+            {
+                var start = text.Length > 80 ? text[..80] : text;
+                throw new TorrentDayException(
+                    "TorrentDay returned something that is not JSON (Cloudflare or login page?). It began: " + start.ReplaceLineEndings(" "),
+                    first);
+            }
+
+            // Invalid UTF-8 became U+FFFD above; control characters (only legal as whitespace between tokens) become spaces.
+            var cleaned = new StringBuilder(text.Length);
+            foreach (var ch in text)
+            {
+                cleaned.Append(ch < ' ' ? ' ' : ch);
+            }
+
+            try
+            {
+                doc = JsonDocument.Parse(cleaned.ToString());
+            }
+            catch (JsonException ex)
+            {
+                throw new TorrentDayException($"TorrentDay's results could not be read ({ex.Message}).", ex);
+            }
+        }
+
+        using (doc)
+        {
             if (doc.RootElement.ValueKind != JsonValueKind.Array)
             {
                 throw new TorrentDayException("TorrentDay returned an unexpected response.");
             }
 
             return doc.RootElement.EnumerateArray().Select(Parse).ToList();
-        }
-        catch (JsonException ex)
-        {
-            throw new TorrentDayException("TorrentDay returned something that is not JSON (Cloudflare or login page?).", ex);
         }
     }
 
