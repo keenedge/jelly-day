@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>Turns a scene release name into a clean folder name for Jellyfin.</summary>
 public static partial class Naming

@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Jellyfin.Plugin.Tor2Jelly\Jellyfin.Plugin.Tor2Jelly.csproj" />
+    <ProjectReference Include="..\Jellyfin.Plugin.JellyDay\Jellyfin.Plugin.JellyDay.csproj" />
   </ItemGroup>
 
 </Project>

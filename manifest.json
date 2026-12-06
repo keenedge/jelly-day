@@ -7,55 +7,6 @@
     "owner": "keenedge",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/keenedge/jelly-day/main/images/jelly-day.png",
-    "versions": [
-      {
-        "version": "1.1.3.0",
-        "changelog": "New admin option: on-screen diagnostics panel for troubleshooting the TV app.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.1.3.0/tor2jelly_1.1.3.0_jellyfin-12.zip",
-        "checksum": "702a90e046d9a70a2ca0a961b081dfb9",
-        "timestamp": "2026-12-06T04:59:57Z"
-      },
-      {
-        "version": "1.1.2.0",
-        "changelog": "Fix: the LG TV remote now stops on the download button instead of skipping it.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.1.2.0/tor2jelly_1.1.2.0_jellyfin-12.zip",
-        "checksum": "47e1e19f8e649beb7bee091856fe8385",
-        "timestamp": "2026-12-06T04:31:28Z"
-      },
-      {
-        "version": "1.1.1.0",
-        "changelog": "The download button now always sits next to your profile picture, for every user. New plugin icon.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.1.1.0/tor2jelly_1.1.1.0_jellyfin-12.zip",
-        "checksum": "fa3f1cb59d11458497ff87fa47fbb11e",
-        "timestamp": "2026-12-06T04:11:15Z"
-      },
-      {
-        "version": "1.1.0.0",
-        "changelog": "New Downloads tab: see progress, speed, time left and who sent each torrent.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.1.0.0/tor2jelly_1.1.0.0_jellyfin-12.zip",
-        "checksum": "c32728a2fffb803c9179c2a11abb3c2a",
-        "timestamp": "2026-12-06T03:43:03Z"
-      },
-      {
-        "version": "1.0.2.0",
-        "changelog": "Renamed to Jelly Day.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.0.2.0/tor2jelly_1.0.2.0_jellyfin-12.zip",
-        "checksum": "79ff6bd87fa4d53a7fa1e42b2cec9ab0",
-        "timestamp": "2026-12-06T02:50:42Z"
-      },
-      {
-        "version": "1.0.1.0",
-        "changelog": "First catalog release: search TorrentDay from Jellyfin and send to rtorrent; torrents start right away in nested folders.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.0.1.0/tor2jelly_1.0.1.0_jellyfin-12.zip",
-        "checksum": "b62bc55d5e3fc5824a23fdec68cdae37",
-        "timestamp": "2026-12-06T02:39:39Z"
-      }
-    ]
+    "versions": []
   }
 ]

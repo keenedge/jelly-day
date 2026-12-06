@@ -1,19 +1,19 @@
 /*
- * Tor2Jelly for jellyfin-web.
+ * JellyDay for jellyfin-web.
  *
  * Adds a search button to Jellyfin's top bar and a full-screen search screen that works with a mouse,
  * a keyboard or a TV remote (LG webOS loads this same web interface from the server).
  *
  * Written as plain ES5 with XMLHttpRequest on purpose: older LG TVs run an old Chromium.
- * Holds no secrets: it only calls /Tor2Jelly/Search and /Tor2Jelly/Grab with the user's own Jellyfin token.
+ * Holds no secrets: it only calls /JellyDay/Search and /JellyDay/Grab with the user's own Jellyfin token.
  */
 (function () {
     'use strict';
 
-    if (window.__tor2jelly) {
+    if (window.__jellyDay) {
         return;
     }
-    window.__tor2jelly = true;
+    window.__jellyDay = true;
 
     var SCRIPT_BUILD = '1.1.3';
     var statusAt = 0;
@@ -21,7 +21,7 @@
     var ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 20h14v-2H5v2zm7-3l6-6h-4V3h-4v8H6l6 6z"/></svg>';
 
     var root = findRoot();
-    var standalone = !!window.Tor2JellyStandalone;
+    var standalone = !!window.JellyDayStandalone;
     var status = null;
     var statusToken = null;
     var overlay = null;
@@ -38,7 +38,7 @@
         var scripts = document.getElementsByTagName('script');
         for (var i = scripts.length - 1; i >= 0; i--) {
             var src = scripts[i].src || '';
-            var at = src.indexOf('Tor2Jelly/ClientScript');
+            var at = src.indexOf('JellyDay/ClientScript');
             if (at >= 0) {
                 return src.substring(0, at);
             }
@@ -152,48 +152,48 @@
     // ---------- styles ----------
 
     function addStyles() {
-        if (document.getElementById('t2j-style')) {
+        if (document.getElementById('jd-style')) {
             return;
         }
         var css = [
-            '#t2j-overlay{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#101418;color:#eee;',
+            '#jd-overlay{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:#101418;color:#eee;',
             'font-family:inherit;font-size:20px;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-orient:vertical;-webkit-flex-direction:column;flex-direction:column;}',
-            '#t2j-overlay *{box-sizing:border-box;}',
-            '.t2j-top{padding:24px 3% 12px;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;}',
-            '.t2j-top>*{margin:6px 10px 6px 0;}',
-            '.t2j-title{font-size:28px;font-weight:600;margin-right:24px;color:#00a4dc;}',
-            '#t2j-q{-webkit-flex:1 1 320px;flex:1 1 320px;min-width:200px;font-size:24px;padding:12px 16px;border-radius:8px;border:3px solid #444;background:#1c2228;color:#fff;}',
-            '.t2j-btn2{font-size:20px;padding:12px 18px;border-radius:8px;border:3px solid #333;background:#262d34;color:#ddd;cursor:pointer;}',
-            '.t2j-btn2.t2j-on{background:#00a4dc;border-color:#00a4dc;color:#fff;}',
-            '.t2j-f:focus{outline:none;border-color:#fff !important;box-shadow:0 0 0 3px #00a4dc;}',
-            '.t2j-msg{padding:4px 3% 8px;min-height:36px;color:#bbb;}',
-            '.t2j-msg.t2j-err{color:#ff8a80;}',
-            '.t2j-list{-webkit-flex:1;flex:1;overflow-y:auto;padding:4px 3% 40px;}',
-            '.t2j-row{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 18px;border-radius:10px;border:3px solid #232a31;',
+            '#jd-overlay *{box-sizing:border-box;}',
+            '.jd-top{padding:24px 3% 12px;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;}',
+            '.jd-top>*{margin:6px 10px 6px 0;}',
+            '.jd-title{font-size:28px;font-weight:600;margin-right:24px;color:#00a4dc;}',
+            '#jd-q{-webkit-flex:1 1 320px;flex:1 1 320px;min-width:200px;font-size:24px;padding:12px 16px;border-radius:8px;border:3px solid #444;background:#1c2228;color:#fff;}',
+            '.jd-btn2{font-size:20px;padding:12px 18px;border-radius:8px;border:3px solid #333;background:#262d34;color:#ddd;cursor:pointer;}',
+            '.jd-btn2.jd-on{background:#00a4dc;border-color:#00a4dc;color:#fff;}',
+            '.jd-f:focus{outline:none;border-color:#fff !important;box-shadow:0 0 0 3px #00a4dc;}',
+            '.jd-msg{padding:4px 3% 8px;min-height:36px;color:#bbb;}',
+            '.jd-msg.jd-err{color:#ff8a80;}',
+            '.jd-list{-webkit-flex:1;flex:1;overflow-y:auto;padding:4px 3% 40px;}',
+            '.jd-row{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 18px;border-radius:10px;border:3px solid #232a31;',
             'background:#1a2026;color:#eee;font-size:20px;cursor:pointer;font-family:inherit;}',
-            '.t2j-row:focus{background:#22303b;}',
-            '.t2j-name{font-size:21px;font-weight:600;word-break:break-all;}',
-            '.t2j-meta{margin-top:6px;color:#aaa;font-size:17px;}',
-            '.t2j-tag{display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:4px;background:#333c45;color:#ddd;font-size:15px;}',
-            '.t2j-tag.t2j-fl{background:#2e7d32;color:#fff;}',
-            '.t2j-warn{margin-top:6px;color:#ffb74d;font-size:17px;}',
-            '.t2j-act{display:none;margin-top:10px;font-size:19px;font-weight:600;color:#00a4dc;}',
-            '.t2j-armed .t2j-act,.t2j-sent .t2j-act,.t2j-failed .t2j-act,.t2j-sending .t2j-act{display:block;}',
-            '.t2j-armed{border-color:#00a4dc;}',
-            '.t2j-sent .t2j-act{color:#81c784;}',
-            '.t2j-failed .t2j-act{color:#ff8a80;}',
-            '.t2j-hint{padding:0 3% 10px;color:#777;font-size:15px;}',
-            '.t2j-bar{height:10px;margin-top:10px;border-radius:5px;background:#333c45;overflow:hidden;}',
-            '.t2j-bar>div{height:100%;background:#00a4dc;}',
-            '.t2j-bar>div.t2j-done{background:#2e7d32;}',
-            '.t2j-headerbtn svg{display:block;}',
-            '.t2j-modern{background:none;border:0;color:inherit;padding:12px;margin:0 2px;border-radius:50%;cursor:pointer;display:-webkit-inline-flex;display:inline-flex;}',
-            '.t2j-modern:hover,.t2j-modern:focus{background:rgba(255,255,255,.1);outline:none;}',
-            '.t2j-fab{position:fixed;right:20px;bottom:20px;z-index:9999;width:56px;height:56px;border-radius:50%;border:0;background:#00a4dc;color:#fff;cursor:pointer;',
+            '.jd-row:focus{background:#22303b;}',
+            '.jd-name{font-size:21px;font-weight:600;word-break:break-all;}',
+            '.jd-meta{margin-top:6px;color:#aaa;font-size:17px;}',
+            '.jd-tag{display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:4px;background:#333c45;color:#ddd;font-size:15px;}',
+            '.jd-tag.jd-fl{background:#2e7d32;color:#fff;}',
+            '.jd-warn{margin-top:6px;color:#ffb74d;font-size:17px;}',
+            '.jd-act{display:none;margin-top:10px;font-size:19px;font-weight:600;color:#00a4dc;}',
+            '.jd-armed .jd-act,.jd-sent .jd-act,.jd-failed .jd-act,.jd-sending .jd-act{display:block;}',
+            '.jd-armed{border-color:#00a4dc;}',
+            '.jd-sent .jd-act{color:#81c784;}',
+            '.jd-failed .jd-act{color:#ff8a80;}',
+            '.jd-hint{padding:0 3% 10px;color:#777;font-size:15px;}',
+            '.jd-bar{height:10px;margin-top:10px;border-radius:5px;background:#333c45;overflow:hidden;}',
+            '.jd-bar>div{height:100%;background:#00a4dc;}',
+            '.jd-bar>div.jd-done{background:#2e7d32;}',
+            '.jd-headerbtn svg{display:block;}',
+            '.jd-modern{background:none;border:0;color:inherit;padding:12px;margin:0 2px;border-radius:50%;cursor:pointer;display:-webkit-inline-flex;display:inline-flex;}',
+            '.jd-modern:hover,.jd-modern:focus{background:rgba(255,255,255,.1);outline:none;}',
+            '.jd-fab{position:fixed;right:20px;bottom:20px;z-index:9999;width:56px;height:56px;border-radius:50%;border:0;background:#00a4dc;color:#fff;cursor:pointer;',
             'display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;}'
         ].join('');
         var style = document.createElement('style');
-        style.id = 't2j-style';
+        style.id = 'jd-style';
         style.appendChild(document.createTextNode(css));
         (document.head || document.documentElement).appendChild(style);
     }
@@ -236,7 +236,7 @@
         if (standalone || !status || !status.allowed || !status.showButton) {
             return;
         }
-        var existing = document.querySelector('.t2j-headerbtn');
+        var existing = document.querySelector('.jd-headerbtn');
         var target = headerTarget();
         if (existing && visible(existing) && (!target || !target.before || existing.nextSibling === target.before)) {
             return;
@@ -252,7 +252,7 @@
         }
         if (existing && target) {
             existing.parentNode.removeChild(existing); // the layout or header changed; move it next to the avatar
-        } else if (existing || (!target && document.querySelector('.t2j-fab'))) {
+        } else if (existing || (!target && document.querySelector('.jd-fab'))) {
             return;
         }
         var btn = document.createElement('button');
@@ -266,20 +266,20 @@
         };
         if (target) {
             if (target.modern) {
-                btn.className = 't2j-headerbtn t2j-modern';
+                btn.className = 'jd-headerbtn jd-modern';
                 btn.tabIndex = 0;
             } else {
                 // Same markup as Jellyfin's own header buttons (font icon, not our svg), so it is the same
                 // size and lines up with them. The TV's arrow-key navigation skipped the smaller, offset svg.
                 btn.setAttribute('is', 'paper-icon-button-light');
-                btn.className = 't2j-headerbtn headerButton headerButtonRight paper-icon-button-light';
+                btn.className = 'jd-headerbtn headerButton headerButtonRight paper-icon-button-light';
                 btn.innerHTML = '<span class="material-icons file_download" aria-hidden="true"></span>';
             }
             target.el.insertBefore(btn, target.before || target.el.firstChild);
-            var fab = document.querySelector('.t2j-fab');
+            var fab = document.querySelector('.jd-fab');
             if (fab) { fab.parentNode.removeChild(fab); }
         } else if (document.body) {
-            btn.className = 't2j-fab';
+            btn.className = 'jd-fab';
             document.body.appendChild(btn);
         }
     }
@@ -299,7 +299,7 @@
         var recheck = token === statusToken;
         statusToken = token;
         statusAt = Date.now();
-        api('GET', 'Tor2Jelly/Status', null, function (err, data) {
+        api('GET', 'JellyDay/Status', null, function (err, data) {
             if (err && recheck) {
                 return; // keep what we had; a blip shouldn't remove the button
             }
@@ -312,7 +312,7 @@
     }
 
     function removeButtons() {
-        var old = document.querySelectorAll('.t2j-headerbtn, .t2j-fab');
+        var old = document.querySelectorAll('.jd-headerbtn, .jd-fab');
         for (var i = 0; i < old.length; i++) {
             old[i].parentNode.removeChild(old[i]);
         }
@@ -327,24 +327,24 @@
         addStyles();
         lastFocus = document.activeElement;
         overlay = document.createElement('div');
-        overlay.id = 't2j-overlay';
+        overlay.id = 'jd-overlay';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-label', 'Jelly Day');
         overlay.innerHTML =
-            '<div class="t2j-top">' +
-            '<div class="t2j-title">Jelly Day</div>' +
-            '<input id="t2j-q" class="t2j-f" type="search" placeholder="Search TorrentDay" autocomplete="off" />' +
-            '<button type="button" class="t2j-f t2j-btn2" data-act="search">Search</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-type="">All</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-type="movies">Movies</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-type="tv">TV</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-act="free">Freeleech only</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-act="downloads">Downloads</button>' +
-            '<button type="button" class="t2j-f t2j-btn2" data-act="close">Close</button>' +
+            '<div class="jd-top">' +
+            '<div class="jd-title">Jelly Day</div>' +
+            '<input id="jd-q" class="jd-f" type="search" placeholder="Search TorrentDay" autocomplete="off" />' +
+            '<button type="button" class="jd-f jd-btn2" data-act="search">Search</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-type="">All</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-type="movies">Movies</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-type="tv">TV</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-act="free">Freeleech only</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-act="downloads">Downloads</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-act="close">Close</button>' +
             '</div>' +
-            '<div class="t2j-msg" aria-live="polite"></div>' +
-            '<div class="t2j-hint"></div>' +
-            '<div class="t2j-list"></div>';
+            '<div class="jd-msg" aria-live="polite"></div>' +
+            '<div class="jd-hint"></div>' +
+            '<div class="jd-list"></div>';
         document.body.appendChild(overlay);
         overlay.addEventListener('click', onClick, false);
         q().value = state.q;
@@ -358,7 +358,7 @@
         if (status && !status.canSearch) {
             message('An admin needs to add the TorrentDay cookie on the Jelly Day settings page first.', true);
         }
-        focusEl(state.results.length ? overlay.querySelector('.t2j-row') : q());
+        focusEl(state.results.length ? overlay.querySelector('.jd-row') : q());
     }
 
     function close() {
@@ -378,25 +378,25 @@
         }
     }
 
-    function q() { return overlay.querySelector('#t2j-q'); }
+    function q() { return overlay.querySelector('#jd-q'); }
 
     function message(text, isError) {
-        var el = overlay && overlay.querySelector('.t2j-msg');
+        var el = overlay && overlay.querySelector('.jd-msg');
         if (!el) { return; }
         el.textContent = text || '';
-        el.className = 't2j-msg' + (isError ? ' t2j-err' : '');
+        el.className = 'jd-msg' + (isError ? ' jd-err' : '');
     }
 
     function syncToggles() {
         var types = overlay.querySelectorAll('[data-type]');
         for (var i = 0; i < types.length; i++) {
-            (types[i].getAttribute('data-type') === state.type ? addClass : removeClass)(types[i], 't2j-on');
+            (types[i].getAttribute('data-type') === state.type ? addClass : removeClass)(types[i], 'jd-on');
         }
         var dl = overlay.querySelector('[data-act="downloads"]');
-        (state.view === 'downloads' ? addClass : removeClass)(dl, 't2j-on');
-        overlay.querySelector('.t2j-hint').textContent = state.view === 'downloads' ? DL_HINT : SEARCH_HINT;
+        (state.view === 'downloads' ? addClass : removeClass)(dl, 'jd-on');
+        overlay.querySelector('.jd-hint').textContent = state.view === 'downloads' ? DL_HINT : SEARCH_HINT;
         var free = overlay.querySelector('[data-act="free"]');
-        (state.free ? addClass : removeClass)(free, 't2j-on');
+        (state.free ? addClass : removeClass)(free, 'jd-on');
         free.setAttribute('aria-pressed', state.free ? 'true' : 'false');
     }
 
@@ -416,7 +416,7 @@
         stopTimer();
         syncToggles();
         message('Searching for “' + state.q + '”…');
-        var url = 'Tor2Jelly/Search?q=' + encodeURIComponent(state.q) + (state.free ? '&free=true' : '') + (state.type ? '&type=' + state.type : '');
+        var url = 'JellyDay/Search?q=' + encodeURIComponent(state.q) + (state.free ? '&free=true' : '') + (state.type ? '&type=' + state.type : '');
         api('GET', url, null, function (err, data) {
             state.busy = false;
             if (!overlay) { return; }
@@ -427,27 +427,27 @@
             state.results = (data && data.results) || [];
             message(state.results.length ? state.results.length + ' results, best first.' : 'No matches.');
             renderResults();
-            var first = overlay.querySelector('.t2j-row');
+            var first = overlay.querySelector('.jd-row');
             if (first) { focusEl(first); }
         });
     }
 
     function renderResults() {
-        var list = overlay.querySelector('.t2j-list');
+        var list = overlay.querySelector('.jd-list');
         var html = '';
         for (var i = 0; i < state.results.length; i++) {
             var r = state.results[i];
             var tags = '';
             for (var t = 0; t < (r.tags || []).length; t++) {
-                tags += '<span class="t2j-tag' + (r.tags[t] === 'FREELEECH' ? ' t2j-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
+                tags += '<span class="jd-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
             }
-            html += '<button type="button" class="t2j-f t2j-row" data-i="' + i + '">' +
-                '<div class="t2j-name">' + esc(r.name) + '</div>' +
-                '<div class="t2j-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders, ' +
+            html += '<button type="button" class="jd-f jd-row" data-i="' + i + '">' +
+                '<div class="jd-name">' + esc(r.name) + '</div>' +
+                '<div class="jd-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders, ' +
                 r.leechers + ' leechers · ' + age(r.added) + '</div>' +
                 (tags ? '<div>' + tags + '</div>' : '') +
-                (r.warning ? '<div class="t2j-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
-                '<div class="t2j-act"></div>' +
+                (r.warning ? '<div class="jd-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
+                '<div class="jd-act"></div>' +
                 '</button>';
         }
         list.innerHTML = html;
@@ -457,29 +457,29 @@
     function rowAction(row) {
         var i = parseInt(row.getAttribute('data-i'), 10);
         var r = state.results[i];
-        if (!r || row.className.indexOf('t2j-sending') >= 0 || row.className.indexOf('t2j-sent') >= 0) {
+        if (!r || row.className.indexOf('jd-sending') >= 0 || row.className.indexOf('jd-sent') >= 0) {
             return;
         }
         if (state.armed !== row) {
             disarm();
             state.armed = row;
-            removeClass(row, 't2j-failed');
-            addClass(row, 't2j-armed');
-            row.querySelector('.t2j-act').textContent = 'Press OK again to send this to the seedbox.';
+            removeClass(row, 'jd-failed');
+            addClass(row, 'jd-armed');
+            row.querySelector('.jd-act').textContent = 'Press OK again to send this to the seedbox.';
             return;
         }
         state.armed = null;
-        removeClass(row, 't2j-armed');
-        addClass(row, 't2j-sending');
-        row.querySelector('.t2j-act').textContent = 'Sending…';
-        api('POST', 'Tor2Jelly/Grab', { Id: r.id }, function (err, data) {
-            removeClass(row, 't2j-sending');
-            var act = row.querySelector('.t2j-act');
+        removeClass(row, 'jd-armed');
+        addClass(row, 'jd-sending');
+        row.querySelector('.jd-act').textContent = 'Sending…';
+        api('POST', 'JellyDay/Grab', { Id: r.id }, function (err, data) {
+            removeClass(row, 'jd-sending');
+            var act = row.querySelector('.jd-act');
             if (err) {
-                addClass(row, 't2j-failed');
+                addClass(row, 'jd-failed');
                 act.textContent = 'Failed: ' + err;
             } else {
-                addClass(row, 't2j-sent');
+                addClass(row, 'jd-sent');
                 act.textContent = '✓ Sent to the seedbox: ' + ((data && data.directory) || '') + '. Follow it on the Downloads tab.';
             }
         });
@@ -508,7 +508,7 @@
         state.view = 'downloads';
         disarm();
         syncToggles();
-        overlay.querySelector('.t2j-list').innerHTML = '';
+        overlay.querySelector('.jd-list').innerHTML = '';
         message('Loading downloads\u2026');
         loadDownloads();
         stopTimer();
@@ -516,7 +516,7 @@
     }
 
     function loadDownloads() {
-        api('GET', 'Tor2Jelly/Downloads', null, function (err, data) {
+        api('GET', 'JellyDay/Downloads', null, function (err, data) {
             if (!overlay || state.view !== 'downloads') { return; }
             if (err) {
                 message(err, true);
@@ -538,7 +538,7 @@
     }
 
     function renderDownloads(list) {
-        var box = overlay.querySelector('.t2j-list');
+        var box = overlay.querySelector('.jd-list');
         // Keep the remote's place across refreshes.
         var focused = document.activeElement;
         var focusIndex = focused && focused.getAttribute && focused.getAttribute('data-d') !== null ? parseInt(focused.getAttribute('data-d'), 10) : -1;
@@ -551,11 +551,11 @@
             if (d.downRate > 0) { bits.push(humanSize(d.downRate) + '/s'); }
             if (d.eta) { bits.push(duration(d.eta) + ' left'); }
             if (d.requestedBy) { bits.push('sent by ' + esc(d.requestedBy)); }
-            html += '<button type="button" class="t2j-f t2j-row t2j-dl" data-d="' + i + '">' +
-                '<div class="t2j-name">' + esc(d.name) + '</div>' +
-                '<div class="t2j-meta">' + bits.join(' \u00b7 ') + '</div>' +
-                '<div class="t2j-bar"><div class="' + (d.progress >= 1 ? 't2j-done' : '') + '" style="width:' + pct + '%"></div></div>' +
-                (d.message ? '<div class="t2j-warn">' + esc(d.message) + '</div>' : '') +
+            html += '<button type="button" class="jd-f jd-row jd-dl" data-d="' + i + '">' +
+                '<div class="jd-name">' + esc(d.name) + '</div>' +
+                '<div class="jd-meta">' + bits.join(' \u00b7 ') + '</div>' +
+                '<div class="jd-bar"><div class="' + (d.progress >= 1 ? 'jd-done' : '') + '" style="width:' + pct + '%"></div></div>' +
+                (d.message ? '<div class="jd-warn">' + esc(d.message) + '</div>' : '') +
                 '</button>';
         }
         box.innerHTML = html;
@@ -568,8 +568,8 @@
 
     function disarm() {
         if (state.armed) {
-            removeClass(state.armed, 't2j-armed');
-            var act = state.armed.querySelector('.t2j-act');
+            removeClass(state.armed, 'jd-armed');
+            var act = state.armed.querySelector('.jd-act');
             if (act) { act.textContent = ''; }
             state.armed = null;
         }
@@ -577,7 +577,7 @@
 
     function activate(el) {
         if (!el) { return; }
-        if (el.id === 't2j-q') {
+        if (el.id === 'jd-q') {
             search();
             return;
         }
@@ -592,10 +592,10 @@
 
     function onClick(e) {
         var el = e.target;
-        while (el && el !== overlay && !(el.className && String(el.className).indexOf('t2j-f') >= 0)) {
+        while (el && el !== overlay && !(el.className && String(el.className).indexOf('jd-f') >= 0)) {
             el = el.parentNode;
         }
-        if (el && el !== overlay && el.id !== 't2j-q') {
+        if (el && el !== overlay && el.id !== 'jd-q') {
             e.preventDefault();
             activate(el);
         }
@@ -607,7 +607,7 @@
         if (!el) { return; }
         if (state.armed && state.armed !== el) { disarm(); }
         try { el.focus(); } catch (e) { /* ignore */ }
-        var list = overlay.querySelector('.t2j-list');
+        var list = overlay.querySelector('.jd-list');
         if (list.contains(el)) {
             var lr = list.getBoundingClientRect();
             var er = el.getBoundingClientRect();
@@ -620,7 +620,7 @@
     }
 
     function move(dir) {
-        var items = overlay.querySelectorAll('.t2j-f');
+        var items = overlay.querySelectorAll('.jd-f');
         var cur = document.activeElement;
         if (!cur || !overlay.contains(cur)) {
             focusEl(items[0]);
@@ -657,7 +657,7 @@
         var k = e.keyCode || e.which;
         return k === KEY.ESC || k === KEY.WEBOS_BACK || k === KEY.TIZEN_BACK || k === KEY.BROWSER_BACK ||
             e.key === 'GoBack' || e.key === 'BrowserBack' ||
-            (k === KEY.BACKSPACE && document.activeElement && document.activeElement.id !== 't2j-q');
+            (k === KEY.BACKSPACE && document.activeElement && document.activeElement.id !== 'jd-q');
     }
 
     function onKey(e) {
@@ -667,7 +667,7 @@
         // While the screen is open, Jellyfin must not react to keys behind it.
         e.stopPropagation();
         var k = e.keyCode || e.which;
-        var inInput = document.activeElement && document.activeElement.id === 't2j-q';
+        var inInput = document.activeElement && document.activeElement.id === 'jd-q';
         if (isBack(e)) {
             e.preventDefault();
             if (state.armed) { disarm(); } else { close(); }
@@ -707,7 +707,7 @@
     window.addEventListener('keypress', swallow, true);
     window.addEventListener('popstate', function () { if (overlay && !standalone) { close(); } }, false);
 
-    window.Tor2Jelly = { open: open, close: close };
+    window.JellyDay = { open: open, close: close };
 
     if (standalone) {
         var start = function () {
@@ -715,7 +715,7 @@
             if (!getToken()) {
                 message('Sign in to Jellyfin in this browser first, then come back to this page.', true);
             } else {
-                api('GET', 'Tor2Jelly/Status', null, function (err, data) {
+                api('GET', 'JellyDay/Status', null, function (err, data) {
                     status = err ? null : data;
                     if (err) { message(err, true); }
                     else if (!status.allowed) { message('Your Jellyfin account isn’t allowed to use Jelly Day. Ask the server admin.', true); }
@@ -752,12 +752,12 @@
         }
         if (!diagEl || !diagEl.parentNode) {
             diagEl = document.createElement('pre');
-            diagEl.id = 't2j-diag';
+            diagEl.id = 'jd-diag';
             diagEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:100000;margin:0;padding:8px 10px;max-width:70%;' +
                 'background:rgba(0,0,0,.85);color:#9f9;font:14px/1.35 monospace;white-space:pre-wrap;pointer-events:none;border-radius:6px;';
             document.body.appendChild(diagEl);
         }
-        var btn = document.querySelector('.t2j-headerbtn');
+        var btn = document.querySelector('.jd-headerbtn');
         var search = document.querySelector('.headerSearchButton');
         var user = document.querySelector('.headerUserButton');
         var lines = [
@@ -766,7 +766,7 @@
             'html: ' + document.documentElement.className + '  font ' + getComputedStyle(document.documentElement).fontSize +
                 '  view ' + window.innerWidth + 'x' + window.innerHeight,
             'button: ' + (btn ? describe(btn) + '  ' + rectOf(btn) + '  inner ' + btn.innerHTML.slice(0, 50) : 'none') +
-                (document.querySelector('.t2j-fab') ? '  (fab)' : ''),
+                (document.querySelector('.jd-fab') ? '  (fab)' : ''),
             'search: ' + rectOf(search) + '   user: ' + rectOf(user),
             'focus: ' + describe(document.activeElement),
             'keys: ' + diagKeys.join('  ')

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>One TorrentDay search result.</summary>
 /// <param name="Id">TorrentDay torrent id.</param>

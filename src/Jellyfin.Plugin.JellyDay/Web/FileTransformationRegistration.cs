@@ -8,11 +8,11 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Web;
+namespace Jellyfin.Plugin.JellyDay.Web;
 
 /// <summary>
 /// If the optional File Transformation plugin is installed, also asks it to add our script to index.html.
-/// Tor2Jelly's own middleware already does this, and the marker attribute stops it being added twice;
+/// Jelly Day's own middleware already does this, and the marker attribute stops it being added twice;
 /// this is a second route in case a reverse proxy or another plugin gets in the way.
 /// </summary>
 public class FileTransformationRegistration : IHostedService
@@ -65,11 +65,11 @@ public class FileTransformationRegistration : IHostedService
             }
 
             register.Invoke(null, [jobject]);
-            _logger.LogInformation("Tor2Jelly registered with File Transformation");
+            _logger.LogInformation("Jelly Day registered with File Transformation");
         }
         catch (Exception ex)
         {
-            _logger.LogInformation(ex, "Tor2Jelly could not register with File Transformation; its own injection still works");
+            _logger.LogInformation(ex, "Jelly Day could not register with File Transformation; its own injection still works");
         }
 
         return Task.CompletedTask;

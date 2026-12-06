@@ -1,6 +1,6 @@
 using MediaBrowser.Model.Plugins;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Configuration;
+namespace Jellyfin.Plugin.JellyDay.Configuration;
 
 /// <summary>
 /// Everything an admin sets on the plugin's dashboard page. Jellyfin only lets administrators read or
@@ -35,7 +35,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public string RtPassword { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the ruTorrent label put on every torrent.</summary>
-    public string RtLabel { get; set; } = "tor2jelly";
+    public string RtLabel { get; set; } = "jelly-day";
 
     /// <summary>Gets or sets the folder movies go into (each gets "Name (Year)").</summary>
     public string RtDirMovies { get; set; } = "/home/thrag/files/Movies";

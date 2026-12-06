@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>
 /// Remembers recent search results so a send request only needs the torrent id. The name and kind that

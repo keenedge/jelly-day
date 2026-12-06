@@ -8,15 +8,15 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
-using Jellyfin.Plugin.Tor2Jelly.Configuration;
-using Jellyfin.Plugin.Tor2Jelly.Core;
-using Jellyfin.Plugin.Tor2Jelly.Web;
+using Jellyfin.Plugin.JellyDay.Configuration;
+using Jellyfin.Plugin.JellyDay.Core;
+using Jellyfin.Plugin.JellyDay.Web;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Tests;
+namespace Jellyfin.Plugin.JellyDay.Tests;
 
-public class Tor2JellyTests
+public class JellyDayTests
 {
     private static readonly object[] Rows =
     [
@@ -112,7 +112,7 @@ public class Tor2JellyTests
             TdBaseUrl = "https://td.example/", TdCookie = "c", RtXmlRpcUrl = "https://box.example/xmlrpc", RtUsername = "u", RtPassword = "p",
             RtDirMovies = "/home/thrag/files/Movies", RtDirTv = "/home/thrag/files/Shows/",
         };
-        var svc = new Tor2JellyService(new HttpClient(fake), () => cfg, new SearchCache());
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => svc.GrabAsync(7, CancellationToken.None));
         Assert.Empty(fake.RpcCalls);
@@ -136,7 +136,7 @@ public class Tor2JellyTests
         Assert.Equal(string.Empty, call.Args[0]);
         Assert.Equal(Convert.ToBase64String(TorrentBytes), call.Args[1]);
         Assert.Equal("d.directory.set=\"/home/thrag/files/Movies/Dune Part Two (2024)\"", call.Args[2]);
-        Assert.Equal("d.custom1.set=\"tor2jelly\"", call.Args[3]);
+        Assert.Equal("d.custom1.set=\"jelly-day\"", call.Args[3]);
         Assert.Equal(4, call.Args.Count); // no user given: no d.custom.set
         Assert.Equal("Basic dTpw", fake.Requests[^1].Authorization);
         Assert.Equal("0.9.8", await svc.PingRTorrentAsync(CancellationToken.None));
@@ -147,7 +147,7 @@ public class Tor2JellyTests
     {
         var fake = new FakeHttp().Route("t.json", Json([]));
         var cfg = new PluginConfiguration { TdBaseUrl = "https://td.example/", TdCookie = "c", TdCategories = "11,7" };
-        var svc = new Tor2JellyService(new HttpClient(fake), () => cfg, new SearchCache());
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
         await svc.SearchAsync("x", false, "tv", CancellationToken.None);
         await svc.SearchAsync("x", false, null, CancellationToken.None);
         Assert.Contains(";7;", fake.Requests[0].Url, StringComparison.Ordinal);
@@ -170,10 +170,10 @@ public class Tor2JellyTests
             => "<value><array><data>" + string.Concat(new object[] { hash, name, label, user, size, done, down, 0, state, active, complete, 0, msg, "/home/thrag/files/Shows/X", 1733400000 }
                 .Select(v => v is string str ? $"<value><string>{str}</string></value>" : $"<value><i8>{v}</i8></value>")) + "</data></array></value>";
         var body = "<?xml version=\"1.0\"?><methodResponse><params><param><value><array><data>"
-            + Row("A", "Show.S01E01", "tor2jelly", "kid", 1000, 250, 100, 1, 1, 0)
-            + Row("B", "Movie.2024", "tor2jelly", "", 1000, 1000, 0, 1, 1, 1)
+            + Row("A", "Show.S01E01", "jelly-day", "kid", 1000, 250, 100, 1, 1, 0)
+            + Row("B", "Movie.2024", "jelly-day", "", 1000, 1000, 0, 1, 1, 1)
             + Row("C", "Other.Thing", "manual", "", 1000, 10, 0, 1, 1, 0)
-            + Row("D", "Paused.One", "tor2jelly", "kid", 1000, 10, 0, 1, 0, 0, "Tracker: timed out")
+            + Row("D", "Paused.One", "jelly-day", "kid", 1000, 10, 0, 1, 0, 0, "Tracker: timed out")
             + "</data></array></value></param></params></methodResponse>";
         string? sent = null;
         var fake = new FakeHttp().Route("xmlrpc", req =>
@@ -182,10 +182,10 @@ public class Tor2JellyTests
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
         });
         var cfg = new PluginConfiguration { RtXmlRpcUrl = "https://box.example/xmlrpc", RtUsername = "u", RtPassword = "p" };
-        var svc = new Tor2JellyService(new HttpClient(fake), () => cfg, new SearchCache());
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
         var list = await svc.ListDownloadsAsync(CancellationToken.None);
         Assert.Contains("<methodName>d.multicall2</methodName>", sent, StringComparison.Ordinal);
-        Assert.Contains("d.custom=t2j_user", sent, StringComparison.Ordinal);
+        Assert.Contains("d.custom=jd_user", sent, StringComparison.Ordinal);
         // Unfinished first (same start time here, so by name), finished last; the "manual" label is left out.
         Assert.Equal(["Paused.One", "Show.S01E01", "Movie.2024"], list.Select(d => d.Name));
         Assert.Equal(["Paused", "Downloading", "Seeding"], list.Select(d => d.Status));
@@ -213,10 +213,10 @@ public class Tor2JellyTests
     {
         var html = "<html><head></head><body><div></div></body></html>";
         var once = WebAssets.InjectInto(html);
-        Assert.Contains("<script data-tor2jelly src=\"../Tor2Jelly/ClientScript?v=" + WebAssets.ScriptVersion + "\" defer></script></body>", once, StringComparison.Ordinal);
+        Assert.Contains("<script data-jelly-day src=\"../JellyDay/ClientScript?v=" + WebAssets.ScriptVersion + "\" defer></script></body>", once, StringComparison.Ordinal);
         Assert.Same(once, WebAssets.InjectInto(once));
         Assert.Equal("no body", WebAssets.InjectInto("no body"));
-        Assert.Contains("Tor2Jelly", WebAssets.Script, StringComparison.Ordinal);
+        Assert.Contains("JellyDay", WebAssets.Script, StringComparison.Ordinal);
         Assert.Contains("ClientScript", WebAssets.Page, StringComparison.Ordinal);
     }
 
@@ -239,7 +239,7 @@ public class Tor2JellyTests
     public void File_transformation_callback_injects()
     {
         var result = FileTransformationRegistration.TransformIndexHtml(new TransformPayload { Contents = "<body></body>" });
-        Assert.Contains("data-tor2jelly", result, StringComparison.Ordinal);
+        Assert.Contains("data-jelly-day", result, StringComparison.Ordinal);
     }
 
     private static Func<HttpRequestMessage, HttpResponseMessage> Json(object[] rows) =>

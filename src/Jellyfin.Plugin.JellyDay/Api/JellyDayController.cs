@@ -5,32 +5,32 @@ using System.Linq;
 using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Tor2Jelly.Core;
-using Jellyfin.Plugin.Tor2Jelly.Web;
+using Jellyfin.Plugin.JellyDay.Core;
+using Jellyfin.Plugin.JellyDay.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Api;
+namespace Jellyfin.Plugin.JellyDay.Api;
 
 /// <summary>
 /// Search and send endpoints. Any signed-in Jellyfin user may call them (unless the admin limits who can);
 /// the TorrentDay cookie and Whatbox password stay on the server and are never returned.
 /// </summary>
 [ApiController]
-[Route("Tor2Jelly")]
+[Route("JellyDay")]
 [Authorize]
 [Produces(MediaTypeNames.Application.Json)]
-public class Tor2JellyController : ControllerBase
+public class JellyDayController : ControllerBase
 {
-    private readonly Tor2JellyService _service;
-    private readonly ILogger<Tor2JellyController> _logger;
+    private readonly JellyDayService _service;
+    private readonly ILogger<JellyDayController> _logger;
 
-    /// <summary>Initializes a new instance of the <see cref="Tor2JellyController"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="JellyDayController"/> class.</summary>
     /// <param name="service">The service.</param>
     /// <param name="logger">Logger.</param>
-    public Tor2JellyController(Tor2JellyService service, ILogger<Tor2JellyController> logger)
+    public JellyDayController(JellyDayService service, ILogger<JellyDayController> logger)
     {
         _service = service;
         _logger = logger;
@@ -70,7 +70,7 @@ public class Tor2JellyController : ControllerBase
         }
         catch (TorrentDayException ex)
         {
-            _logger.LogWarning("Tor2Jelly search failed: {Message}", ex.Message);
+            _logger.LogWarning("Jelly Day search failed: {Message}", ex.Message);
             return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
         }
     }
@@ -91,7 +91,7 @@ public class Tor2JellyController : ControllerBase
         try
         {
             var (torrent, directory) = await _service.GrabAsync(request.Id, User.Identity?.Name ?? string.Empty, ct).ConfigureAwait(false);
-            _logger.LogInformation("Tor2Jelly: {User} sent {Name} to rtorrent ({Directory})", User.Identity?.Name, torrent.Name, directory);
+            _logger.LogInformation("Jelly Day: {User} sent {Name} to rtorrent ({Directory})", User.Identity?.Name, torrent.Name, directory);
             return new GrabResultDto(torrent.Name, directory);
         }
         catch (KeyNotFoundException ex)
@@ -100,7 +100,7 @@ public class Tor2JellyController : ControllerBase
         }
         catch (Exception ex) when (ex is TorrentDayException or RTorrentException)
         {
-            _logger.LogWarning("Tor2Jelly send failed: {Message}", ex.Message);
+            _logger.LogWarning("Jelly Day send failed: {Message}", ex.Message);
             return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
         }
     }

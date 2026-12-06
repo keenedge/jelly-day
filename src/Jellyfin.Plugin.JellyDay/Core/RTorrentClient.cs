@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>Pushes .torrent files to rtorrent over XML-RPC (Whatbox exposes https://SERVER.whatbox.ca/xmlrpc).</summary>
 public class RTorrentClient
@@ -97,7 +97,7 @@ public class RTorrentClient
 
         if (!string.IsNullOrEmpty(requestedBy))
         {
-            args.Add(Str($"d.custom.set=t2j_user,\"{Quote(requestedBy)}\""));
+            args.Add(Str($"d.custom.set=jd_user,\"{Quote(requestedBy)}\""));
         }
 
         // Load without starting, then start explicitly: Whatbox's rtorrent leaves load.raw_start torrents paused.
@@ -206,7 +206,7 @@ public class RTorrentClient
     {
         string[] fields =
         [
-            "d.hash=", "d.name=", "d.custom1=", "d.custom=t2j_user", "d.size_bytes=", "d.completed_bytes=", "d.down.rate=",
+            "d.hash=", "d.name=", "d.custom1=", "d.custom=jd_user", "d.size_bytes=", "d.completed_bytes=", "d.down.rate=",
             "d.up.rate=", "d.state=", "d.is_active=", "d.complete=", "d.hashing=", "d.message=", "d.directory=", "d.timestamp.started=",
         ];
         XElement? result;

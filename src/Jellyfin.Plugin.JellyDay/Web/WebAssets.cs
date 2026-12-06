@@ -3,15 +3,15 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Web;
+namespace Jellyfin.Plugin.JellyDay.Web;
 
 /// <summary>The embedded browser files and the script tag that loads them.</summary>
 public static class WebAssets
 {
     /// <summary>Marks a page that already has the script, so it is never added twice.</summary>
-    public const string Marker = "data-tor2jelly";
+    public const string Marker = "data-jelly-day";
 
-    private static readonly Lazy<string> ScriptText = new(() => Read("Web.tor2jelly.js"));
+    private static readonly Lazy<string> ScriptText = new(() => Read("Web.jelly-day.js"));
     private static readonly Lazy<string> PageText = new(() => Read("Web.page.html"));
     private static readonly Lazy<string> Version = new(() =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ScriptText.Value)))[..12].ToLowerInvariant());
@@ -44,7 +44,7 @@ public static class WebAssets
             return html;
         }
 
-        var tag = $"<script {Marker} src=\"../Tor2Jelly/ClientScript?v={ScriptVersion}\" defer></script>";
+        var tag = $"<script {Marker} src=\"../JellyDay/ClientScript?v={ScriptVersion}\" defer></script>";
         return html.Insert(at, tag);
     }
 
