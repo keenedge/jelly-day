@@ -26,7 +26,8 @@ HDR/DV/Atmos/x265 extras and freeleech; CAM/TS copies sink with a warning and de
 
 1. Dashboard → **Plugins** → **Repositories** (the gear or "Manage repositories") → **+**, and add:
    - Name: `Jelly Day`
-   - URL: `https://raw.githubusercontent.com/keenedge/jelly-day/main/manifest.json`
+   - URL: `https://keenedge.github.io/jelly-day/manifest.json`
+     (the longer `https://raw.githubusercontent.com/keenedge/jelly-day/main/manifest.json` serves the same file)
 2. Dashboard → Plugins → **Catalog** → **Jelly Day** (under General) → **Install**, then restart Jellyfin.
 3. Dashboard → Plugins → **Jelly Day**: paste the TorrentDay cookie, the rtorrent XML-RPC address
    (`https://SERVER.whatbox.ca/xmlrpc`), username and password, check the folders, **Save**, then
