@@ -279,8 +279,8 @@ public class JellyDayTests
         Assert.Equal([6], unique[3].Copies.Select(p => p.Result.Torrent.Id));
         Assert.Empty(unique[1].Copies);
 
-        // The limit counts unique listings, best first.
-        Assert.Equal([1, 3], ResultOrder.Unique(ranked, 2).Select(p => p.Result.Torrent.Id));
+        // The limit counts titles, best first, and keeps all of a title's listings.
+        Assert.Equal([1, 3, 4], ResultOrder.Unique(ranked, 1).Select(p => p.Result.Torrent.Id));
     }
 
     [Fact]

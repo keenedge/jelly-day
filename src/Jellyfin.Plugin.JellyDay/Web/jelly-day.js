@@ -29,7 +29,7 @@
     var noHeaderSince = 0;
     var state = { q: '', type: '', res: '1080p', free: false, results: [], armed: null, busy: false, view: 'search' };
     var dlTimer = null;
-    var SEARCH_HINT = 'Pick a result, then press OK (or click) twice to send it to the seedbox. Press Right for other copies (+N). Back closes this screen.';
+    var SEARCH_HINT = 'Open a title, then press OK (or click) twice on a torrent to send it to the seedbox. Press Right for other copies (+N). Back closes this screen.';
     var DL_HINT = 'What has been sent to the seedbox, refreshed every few seconds. Back closes this screen.';
 
     // ---------- plumbing ----------
@@ -169,15 +169,60 @@
             '<span class="' + cls + '-fld"><span>Episode</span>' + esc(episode) + '</span></div>';
     }
 
-    function groupHeader(r, cls) {
+    // A title card: a button that opens the title's torrents (in the data-gbody box after it).
+    function groupHeader(r, cls, g, summary) {
         var known = /^(tv|movie):\d+$/.test(r.group);
-        return '<div class="' + cls + '-group" data-group="' + esc(known ? r.group : '') + '" style="border-left-color:' + kindColor(r.kind) + '">' +
+        return '<button type="button" class="' + (cls === 'jd' ? 'jd-f ' : '') + cls + '-group" data-gtoggle="' + g + '" aria-expanded="false" data-group="' + esc(known ? r.group : '') +
+            '" style="border-left-color:' + kindColor(r.kind) + '">' +
             '<div class="' + cls + '-poster" style="display:none"></div>' +
             '<div class="' + cls + '-ginfo">' +
             '<div class="' + cls + '-kind" style="color:' + kindColor(r.kind) + '">' + (r.kind === 'tv' ? 'TV series' : r.kind === 'movie' ? 'Movie' : 'Other') + '</div>' +
             '<div class="' + cls + '-gtitle">' + esc(r.title || r.name) + '</div>' +
             '<div class="' + cls + '-overview"></div>' +
-            '</div></div>';
+            '<div class="' + cls + '-gsum"><span class="' + cls + '-chev">▸</span> ' + esc(summary) + '</div>' +
+            '</div></button>';
+    }
+
+    // "Seasons 1–5 · 37 torrents" for a title's results.
+    function groupSummary(rows) {
+        var torrents = 0;
+        var lo = null;
+        var hi = null;
+        var series = false;
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            torrents += 1 + (r.copies || []).length;
+            if (r.pack === 'series') { series = true; }
+            if (r.season != null) {
+                var end = r.seasonEnd != null ? r.seasonEnd : r.season;
+                lo = lo === null ? r.season : Math.min(lo, r.season);
+                hi = hi === null ? end : Math.max(hi, end);
+            }
+        }
+        var parts = [];
+        if (series) { parts.push('Complete series'); }
+        if (lo !== null) { parts.push(lo === hi ? 'Season ' + lo : 'Seasons ' + lo + '–' + hi); }
+        parts.push(torrents + (torrents === 1 ? ' torrent' : ' torrents'));
+        return parts.join(' · ');
+    }
+
+    function toggleGroup(btn, root) {
+        var body = root.querySelector('[data-gbody="' + btn.getAttribute('data-gtoggle') + '"]');
+        if (!body) { return; }
+        var open = !/(^| )jd-open( |$)/.test(body.className);
+        (open ? addClass : removeClass)(body, 'jd-open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        var chev = btn.querySelector('[class$="-chev"]');
+        if (chev) { chev.textContent = open ? '▾' : '▸'; }
+    }
+
+    // How many titles (show or film groups) the results hold.
+    function groupCount(results) {
+        var n = 0;
+        for (var i = 0; i < results.length; i++) {
+            if (!i || results[i].group !== results[i - 1].group) { n++; }
+        }
+        return n;
     }
 
     function seasonHeader(r, cls) {
@@ -235,16 +280,27 @@
 
     // The results with their show and season headers. In a season that has a full-season pack, the single
     // episodes go behind an "Episodes" button (data-eps), in a hidden box that the button opens.
+    // One collapsed card per title (at most `limit` titles); each opens to its seasons, episodes and copies.
     function listHtml(results, limit, cls, item) {
         var html = '';
         var inBox = false;
-        var n = Math.min(results.length, limit);
+        var groups = 0;
+        var n = results.length;
         for (var i = 0; i < n; i++) {
             var r = results[i];
             var prev = results[i - 1];
-            if (inBox && (prev.group !== r.group || seasonKey(prev) !== seasonKey(r))) {
+            var newGroup = !prev || prev.group !== r.group;
+            if (inBox && (newGroup || seasonKey(prev) !== seasonKey(r))) {
                 html += '</div>';
                 inBox = false;
+            }
+            if (newGroup) {
+                if (groups >= limit) { n = i; break; }
+                if (prev) { html += '</div>'; }
+                var rows = [];
+                for (var k = i; k < results.length && results[k].group === r.group; k++) { rows.push(results[k]); }
+                html += groupHeader(r, cls, groups, groupSummary(rows)) + '<div class="' + cls + '-gbody" data-gbody="' + groups + '">';
+                groups++;
             }
             html += headersBefore(r, prev, cls);
             if (!inBox && r.kind === 'tv' && r.pack === 'episode' && prev && prev.group === r.group &&
@@ -257,7 +313,14 @@
             }
             html += item(r, i);
         }
-        return html + (inBox ? '</div>' : '');
+        html += (inBox ? '</div>' : '') + (n ? '</div>' : '');
+        return html;
+    }
+
+    // Opens the only title when a search found just one.
+    function openSingle(root) {
+        var cards = root.querySelectorAll('[data-gtoggle]');
+        if (cards.length === 1) { toggleGroup(cards[0], root); }
     }
 
     function epsLabel(count, open) {
@@ -277,7 +340,6 @@
     function headersBefore(r, prev, cls) {
         var html = '';
         if (!prev || prev.group !== r.group) {
-            html += groupHeader(r, cls);
             if (r.kind === 'tv' && r.pack) { html += seasonHeader(r, cls); }
         } else if (r.kind === 'tv' && seasonKey(prev) !== seasonKey(r)) {
             html += seasonHeader(r, cls);
@@ -348,7 +410,11 @@
             '.jd-copies.jd-open{display:block;}',
             '.jd-copy{padding:10px 16px;font-size:18px;}',
             '.jd-copy .jd-name{font-size:18px;}',
-            '.jd-group{display:-webkit-flex;display:flex;margin:22px 0 12px;padding:14px;border-radius:10px;background:#151a1f;border-left:8px solid #78909c;}',
+            '.jd-group{display:-webkit-flex;display:flex;width:100%;text-align:left;margin:0 0 12px;padding:14px;border-radius:10px;background:#151a1f;border:3px solid #232a31;border-left:8px solid #78909c;color:#eee;font-family:inherit;font-size:20px;cursor:pointer;}',
+            '.jd-group:focus{background:#22303b;}',
+            '.jd-gsum{margin-top:8px;color:#ddd;font-size:17px;font-weight:600;}',
+            '.jd-gbody{display:none;margin:0 0 22px 24px;}',
+            '.jd-gbody.jd-open{display:block;}',
             '.jd-poster{-webkit-flex:0 0 140px;flex:0 0 140px;width:140px;height:210px;border-radius:6px;overflow:hidden;margin-right:20px;}',
             '.jd-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
             '.jd-ginfo{-webkit-flex:1;flex:1;min-width:0;}',
@@ -551,7 +617,7 @@
         if (status && !status.canSearch) {
             message('An admin needs to add the TorrentDay cookie on the Jelly Day settings page first.', true);
         }
-        focusEl(state.results.length ? overlay.querySelector('.jd-row') : q());
+        focusEl(state.results.length ? overlay.querySelector('.jd-group, .jd-row') : q());
     }
 
     function close() {
@@ -627,10 +693,9 @@
             var total = (data && data.total) || state.results.length;
             var other = ((data && data.allQualities) || 0) - total;
             message(!state.results.length ? (other > 0 ? 'No ' + state.res + ' matches; ' + other + ' in other qualities. Pick “All qualities” to see them.' : 'No matches.') :
-                state.results.length + ' listings, best first' +
-                (total > state.results.length ? ' (' + total + ' torrents; identical copies are grouped under +N).' : '.'));
+                groupCount(state.results) + (groupCount(state.results) === 1 ? ' title' : ' titles') + ', ' + total + ' torrents. Open a title to see its torrents.');
             renderResults();
-            var first = overlay.querySelector('.jd-row');
+            var first = overlay.querySelector('.jd-group, .jd-row');
             if (first) { focusEl(first); }
         });
     }
@@ -646,6 +711,7 @@
         list.innerHTML = html;
         list.scrollTop = 0;
         fillMeta(list);
+        openSingle(list);
     }
 
     function resultRow(r, attrs, isCopy) {
@@ -828,6 +894,11 @@
         if (el.hasAttribute('data-res')) { state.res = el.getAttribute('data-res'); backToSearch(); return; }
         if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); backToSearch(); return; }
         if (el.hasAttribute('data-more')) { toggleCopies(el); return; }
+        if (el.hasAttribute('data-gtoggle')) {
+            toggleGroup(el, overlay);
+            if (state.armed && !(state.armed.offsetWidth || state.armed.offsetHeight)) { disarm(); }
+            return;
+        }
         if (el.hasAttribute('data-eps')) {
             toggleEpisodes(el, overlay);
             if (state.armed && !(state.armed.offsetWidth || state.armed.offsetHeight)) { disarm(); }
@@ -885,7 +956,7 @@
         var list = overlay.querySelector('.jd-list');
         if ((dir === KEY.UP || dir === KEY.DOWN) && list.contains(cur)) {
             var from = cur.hasAttribute('data-more') ? cur.parentNode.querySelector('.jd-row') : cur;
-            var all = list.querySelectorAll('.jd-row, .jd-epbtn');
+            var all = list.querySelectorAll('.jd-group, .jd-row, .jd-epbtn');
             var rows = [];
             for (var v = 0; v < all.length; v++) {
                 if (all[v].offsetWidth || all[v].offsetHeight) { rows.push(all[v]); }
@@ -1012,7 +1083,12 @@
             '.jd-ss-copies{display:none;margin:-.2em 0 .8em 2em;}',
             '.jd-ss-copies.jd-open{display:block;}',
             '.jd-ss-copy{padding:.5em .9em;font-size:.92em;}',
-            '.jd-ss-group{display:-webkit-flex;display:flex;margin:1.2em 0 .6em;padding:.7em;border-radius:.4em;background:rgba(255,255,255,.04);border-left:.35em solid #78909c;}',
+            '.jd-ss-group{display:-webkit-flex;display:flex;box-sizing:border-box;width:100%;text-align:left;margin:0 0 .6em;padding:.7em;border-radius:.4em;background:rgba(255,255,255,.04);border:2px solid transparent;border-left:.35em solid #78909c;color:inherit;font:inherit;cursor:pointer;}',
+            '.jd-ss-group:hover{background:rgba(255,255,255,.1);}',
+            '.jd-ss-group:focus{outline:none;background:rgba(0,164,220,.22);border-color:#00a4dc;}',
+            '.jd-ss-gsum{margin-top:.4em;font-size:.85em;font-weight:600;opacity:.85;}',
+            '.jd-ss-gbody{display:none;margin:0 0 1em 1.2em;}',
+            '.jd-ss-gbody.jd-open{display:block;}',
             '.jd-ss-poster{-webkit-flex:0 0 6em;flex:0 0 6em;width:6em;height:9em;border-radius:.3em;overflow:hidden;margin-right:1em;}',
             '.jd-ss-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
             '.jd-ss-ginfo{-webkit-flex:1;flex:1;min-width:0;}',
@@ -1155,7 +1231,7 @@
         } else if (!ss.results.length) {
             html += '<div class="jd-ss-msg">No ' + (state.res ? esc(state.res) + ' ' : '') + 'torrents found for “' + esc(ss.q) + '”.</div>';
         } else {
-            html += '<div class="jd-ss-msg">Press OK (or click) twice on a torrent to send it to the seedbox.</div><div class="jd-ss-list">';
+            html += '<div class="jd-ss-msg">Open a title, then press OK (or click) twice on a torrent to send it to the seedbox.</div><div class="jd-ss-list">';
             html += listHtml(ss.results, SS_LIMIT, 'jd-ss', function (r, i) {
                 var n = (r.copies || []).length;
                 return '<div class="jd-ss-line">' + ssRow(r, 'data-ss="' + i + '"', false) +
@@ -1164,11 +1240,12 @@
             });
             html += '</div>';
             html += '<button type="button" class="jd-ss-more" data-ss-more="1">' +
-                (ss.results.length > SS_LIMIT ? 'Show all ' + ss.results.length + ' listings' : 'Open in Jelly Day') + '</button>';
+                (groupCount(ss.results) > SS_LIMIT ? 'Show all ' + groupCount(ss.results) + ' titles' : 'Open in Jelly Day') + '</button>';
         }
         html += '</div>';
         ss.el.innerHTML = html;
         fillMeta(ss.el);
+        openSingle(ss.el);
         if (focusedRow !== null) {
             var again = ss.el.querySelector('[data-ss="' + focusedRow + '"]') || ss.el.querySelector('.jd-ss-row, .jd-ss-more');
             if (again) { try { again.focus(); } catch (e) { /* ignore */ } }
@@ -1223,7 +1300,7 @@
 
     function ssClick(e) {
         var el = e.target;
-        while (el && el !== ss.el && !(el.getAttribute && (el.hasAttribute('data-ss') || el.hasAttribute('data-ss-more') || el.hasAttribute('data-ss-copies') || el.hasAttribute('data-eps')))) {
+        while (el && el !== ss.el && !(el.getAttribute && (el.hasAttribute('data-ss') || el.hasAttribute('data-ss-more') || el.hasAttribute('data-ss-copies') || el.hasAttribute('data-eps') || el.hasAttribute('data-gtoggle')))) {
             el = el.parentNode;
         }
         if (!el || el === ss.el) { return; }
@@ -1241,6 +1318,11 @@
         }
         if (el.hasAttribute('data-ss-copies')) {
             ssToggleCopies(el);
+            return;
+        }
+        if (el.hasAttribute('data-gtoggle')) {
+            toggleGroup(el, ss.el);
+            if (ss.armed && !(ss.armed.offsetWidth || ss.armed.offsetHeight)) { ssDisarm(); }
             return;
         }
         if (el.hasAttribute('data-eps')) {
