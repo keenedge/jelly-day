@@ -40,6 +40,46 @@ public sealed record Torrent(
 /// <param name="Warning">Set for cam/telesync copies.</param>
 public sealed record Ranked(Torrent Torrent, double Score, string? Resolution, IReadOnlyList<string> Tags, string? Warning);
 
+/// <summary>A torrent in rtorrent, as shown on the Downloads tab.</summary>
+/// <param name="Hash">Info hash.</param>
+/// <param name="Name">Torrent name.</param>
+/// <param name="RequestedBy">Jellyfin user who sent it (empty for older sends).</param>
+/// <param name="Size">Total bytes.</param>
+/// <param name="Completed">Bytes downloaded.</param>
+/// <param name="DownRate">Download speed, bytes/s.</param>
+/// <param name="UpRate">Upload speed, bytes/s.</param>
+/// <param name="Started">rtorrent's d.state: started (1) or stopped (0).</param>
+/// <param name="Active">d.is_active: running (not paused).</param>
+/// <param name="Complete">Finished downloading.</param>
+/// <param name="Checking">Hash check in progress.</param>
+/// <param name="Message">rtorrent's message (tracker errors and the like).</param>
+/// <param name="Directory">Download folder.</param>
+/// <param name="StartedAt">When it was started, unix seconds (0 if unknown).</param>
+public sealed record Download(
+    string Hash,
+    string Name,
+    string RequestedBy,
+    long Size,
+    long Completed,
+    long DownRate,
+    long UpRate,
+    bool Started,
+    bool Active,
+    bool Complete,
+    bool Checking,
+    string Message,
+    string Directory,
+    long StartedAt)
+{
+    /// <summary>Gets a short status for people.</summary>
+    public string Status => Checking ? "Checking"
+        : Complete ? (Started && Active ? "Seeding" : "Done")
+        : !Started ? "Stopped"
+        : !Active ? "Paused"
+        : DownRate > 0 ? "Downloading"
+        : "Waiting for peers";
+}
+
 /// <summary>Raised when TorrentDay can't be searched or downloaded from.</summary>
 public class TorrentDayException : Exception
 {

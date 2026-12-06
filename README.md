@@ -10,6 +10,8 @@ Search TorrentDay from inside Jellyfin and send a release to rtorrent on your se
 - **Every signed-in user** (or only the users you list) gets a download-arrow button in Jellyfin's top bar.
   It opens a full-screen search: type, pick a result, press OK/click twice, and it's sent to rtorrent, labelled
   `tor2jelly`, into `Shows/<Series Name>/` or `Movies/<Movie Name (Year)>/`.
+- A **Downloads** tab on the same screen shows what's been sent: progress, speed, time left, status
+  (downloading, paused, seeding...) and who sent it, refreshed every few seconds.
 - The search screen works with a TV remote: arrows move, OK selects, Back closes. The LG webOS app loads
   Jellyfin's web interface from your server, so the button shows up there too.
 
@@ -60,6 +62,8 @@ get in the way. Installing the optional File Transformation plugin gives it a se
   TorrentDay's release name on the server, not from the browser.
 - Sending loads the torrent paused, creates nested folders (`mkdir -p` via rtorrent, best effort), then starts
   it explicitly by info hash, because some rtorrent setups leave `load.raw_start` torrents paused.
+- `GET /Tor2Jelly/Downloads` lists rtorrent's torrents with the plugin's label (one `d.multicall2` call).
+  The sender's Jellyfin username is stored on the torrent as `d.custom=t2j_user`.
 - `GET /Tor2Jelly/Health` (admins only) checks the rtorrent connection.
 - The browser script is plain ES5 so it runs on older TVs, and calls the API with the user's own token.
 

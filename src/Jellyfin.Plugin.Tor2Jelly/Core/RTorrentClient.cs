@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -53,7 +54,18 @@ public class RTorrentClient
     /// <param name="start">Whether to start it right away.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>A task.</returns>
-    public async Task AddAsync(byte[] torrent, string directory, string label, bool start, CancellationToken ct)
+    public Task AddAsync(byte[] torrent, string directory, string label, bool start, CancellationToken ct)
+        => AddAsync(torrent, directory, label, start, string.Empty, ct);
+
+    /// <summary>Adds (and by default starts) a torrent, remembering which Jellyfin user asked for it.</summary>
+    /// <param name="torrent">.torrent bytes.</param>
+    /// <param name="directory">Download folder, or empty for rtorrent's default.</param>
+    /// <param name="label">ruTorrent label.</param>
+    /// <param name="start">Whether to start it right away.</param>
+    /// <param name="requestedBy">Jellyfin username, shown in the downloads list.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>A task.</returns>
+    public async Task AddAsync(byte[] torrent, string directory, string label, bool start, string requestedBy, CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(directory))
         {
@@ -81,6 +93,11 @@ public class RTorrentClient
         if (!string.IsNullOrEmpty(label))
         {
             args.Add(Str($"d.custom1.set=\"{Quote(label)}\"")); // ruTorrent shows custom1 as the label
+        }
+
+        if (!string.IsNullOrEmpty(requestedBy))
+        {
+            args.Add(Str($"d.custom.set=t2j_user,\"{Quote(requestedBy)}\""));
         }
 
         // Load without starting, then start explicitly: Whatbox's rtorrent leaves load.raw_start torrents paused.
@@ -179,6 +196,75 @@ public class RTorrentClient
         }
 
         throw new RTorrentException("The torrent was added but rtorrent would not start it: " + last?.Message, last);
+    }
+
+    /// <summary>Lists the torrents in rtorrent that carry a label.</summary>
+    /// <param name="label">ruTorrent label to keep.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Matching torrents.</returns>
+    public async Task<List<Download>> ListAsync(string label, CancellationToken ct)
+    {
+        string[] fields =
+        [
+            "d.hash=", "d.name=", "d.custom1=", "d.custom=t2j_user", "d.size_bytes=", "d.completed_bytes=", "d.down.rate=",
+            "d.up.rate=", "d.state=", "d.is_active=", "d.complete=", "d.hashing=", "d.message=", "d.directory=", "d.timestamp.started=",
+        ];
+        XElement? result;
+        try
+        {
+            result = await CallAsync("d.multicall2", [Str(string.Empty), Str("main"), .. fields.Select(Str)], ct).ConfigureAwait(false);
+        }
+        catch (RTorrentException) when (!ct.IsCancellationRequested)
+        {
+            // Older or trimmed rtorrent builds may not know d.timestamp.started; try once without it.
+            fields = fields[..^1];
+            result = await CallAsync("d.multicall2", [Str(string.Empty), Str("main"), .. fields.Select(Str)], ct).ConfigureAwait(false);
+        }
+
+        var rows = new List<Download>();
+        foreach (var row in Values(result))
+        {
+            var v = Values(row).Select(x => x?.Value ?? string.Empty).ToList();
+            if (v.Count < 14 || !string.Equals(Uri.UnescapeDataString(v[2]), label, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            rows.Add(new Download(
+                v[0],
+                v[1],
+                Uri.UnescapeDataString(v[3]),
+                Long(v[4]),
+                Long(v[5]),
+                Long(v[6]),
+                Long(v[7]),
+                v[8] == "1",
+                v[9] == "1",
+                v[10] == "1",
+                v[11] != "0" && v[11].Length > 0,
+                v[12],
+                v[13],
+                v.Count > 14 ? Long(v[14]) : 0));
+        }
+
+        return rows;
+    }
+
+    private static long Long(string s) => long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+    // The typed child of an XML-RPC <value>: <array> -> each <data>/<value>, or the scalar itself.
+    private static IEnumerable<XElement?> Values(XElement? value)
+    {
+        var array = value?.Element("array")?.Element("data");
+        if (array is null)
+        {
+            yield break;
+        }
+
+        foreach (var v in array.Elements("value"))
+        {
+            yield return v.Elements().FirstOrDefault() is { } typed && typed.Name != "array" ? typed : v;
+        }
     }
 
     /// <summary>Builds an XML-RPC request body.</summary>

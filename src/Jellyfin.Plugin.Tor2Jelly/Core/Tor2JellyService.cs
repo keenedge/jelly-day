@@ -98,15 +98,33 @@ public class Tor2JellyService
     /// <param name="torrentId">Torrent id.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The torrent and the folder it was sent to.</returns>
-    public async Task<(Torrent Torrent, string Directory)> GrabAsync(int torrentId, CancellationToken ct)
+    public Task<(Torrent Torrent, string Directory)> GrabAsync(int torrentId, CancellationToken ct) => GrabAsync(torrentId, string.Empty, ct);
+
+    /// <summary>Downloads a torrent from a recent search and sends it to rtorrent.</summary>
+    /// <param name="torrentId">Torrent id.</param>
+    /// <param name="requestedBy">Jellyfin username, shown on the Downloads tab.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The torrent and the folder it was sent to.</returns>
+    public async Task<(Torrent Torrent, string Directory)> GrabAsync(int torrentId, string requestedBy, CancellationToken ct)
     {
         var t = _cache.Find(torrentId) ?? throw new KeyNotFoundException("That result is too old. Search again and pick it from the new list.");
         var cfg = Config;
         var rt = RTorrent(cfg); // fail on missing rtorrent settings before downloading anything
         var data = await TorrentDay(cfg).DownloadAsync(t.Id, ct).ConfigureAwait(false);
         var directory = DirectoryFor(t.Kind, t.Name);
-        await rt.AddAsync(data, directory, cfg.RtLabel, true, ct).ConfigureAwait(false);
+        await rt.AddAsync(data, directory, cfg.RtLabel, true, requestedBy, ct).ConfigureAwait(false);
         return (t, string.IsNullOrEmpty(directory) ? "rtorrent's default folder" : directory);
+    }
+
+    /// <summary>Lists the torrents Jelly Day sent (everything with its label), newest first.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Downloads.</returns>
+    public async Task<List<Download>> ListDownloadsAsync(CancellationToken ct)
+    {
+        var cfg = Config;
+        var label = string.IsNullOrWhiteSpace(cfg.RtLabel) ? "tor2jelly" : cfg.RtLabel;
+        var all = await RTorrent(cfg).ListAsync(label, ct).ConfigureAwait(false);
+        return all.OrderBy(d => d.Complete).ThenByDescending(d => d.StartedAt).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Checks the rtorrent connection.</summary>
