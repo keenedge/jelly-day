@@ -25,14 +25,17 @@ namespace Jellyfin.Plugin.JellyDay.Api;
 public class JellyDayController : ControllerBase
 {
     private readonly JellyDayService _service;
+    private readonly MetadataLookup _metadata;
     private readonly ILogger<JellyDayController> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="JellyDayController"/> class.</summary>
     /// <param name="service">The service.</param>
+    /// <param name="metadata">Poster and description lookup.</param>
     /// <param name="logger">Logger.</param>
-    public JellyDayController(JellyDayService service, ILogger<JellyDayController> logger)
+    public JellyDayController(JellyDayService service, MetadataLookup metadata, ILogger<JellyDayController> logger)
     {
         _service = service;
+        _metadata = metadata;
         _logger = logger;
     }
 
@@ -66,13 +69,29 @@ public class JellyDayController : ControllerBase
         try
         {
             var ranked = await _service.SearchAsync(q.Trim(), free, type, ct).ConfigureAwait(false);
-            return new SearchResultDto(ranked.Select(ResultDto.From).ToList());
+            return new SearchResultDto(ResultOrder.Arrange(ranked).Select(ResultDto.From).ToList());
         }
         catch (TorrentDayException ex)
         {
             _logger.LogWarning("Jelly Day search failed: {Message}", ex.Message);
             return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
         }
+    }
+
+    /// <summary>Poster, title and description for the shows and films in a results list.</summary>
+    /// <param name="ids">Comma-separated keys from the results' Group field, e.g. "tv:1396,movie:603".</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>What was found, by key.</returns>
+    [HttpGet("Meta")]
+    public async Task<ActionResult<MetaDto>> Meta([FromQuery, Required] string ids, CancellationToken ct = default)
+    {
+        if (!IsAllowed())
+        {
+            return Problem403();
+        }
+
+        var found = await _metadata.LookupAsync(ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct).ConfigureAwait(false);
+        return new MetaDto(found);
     }
 
     /// <summary>Downloads a result from a recent search and sends it to rtorrent.</summary>
@@ -234,15 +253,56 @@ public record SearchResultDto(IReadOnlyList<ResultDto> Results);
 /// <param name="Score">Ranking score.</param>
 /// <param name="Tags">Badges.</param>
 /// <param name="Warning">Cam/telesync warning.</param>
-public record ResultDto(int Id, string Name, string Category, string Kind, long Size, int Seeders, int Leechers, bool Freeleech, long Added, double Score, IReadOnlyList<string> Tags, string? Warning)
+/// <param name="Title">Series or movie name, from the release name.</param>
+/// <param name="Group">Show or film this belongs to; "tv:&lt;tmdb id&gt;" and "movie:&lt;tmdb id&gt;" can be passed to Meta.</param>
+/// <param name="Pack">TV only: series, season or episode.</param>
+/// <param name="Season">TV only: season (first season for a multi-season pack).</param>
+/// <param name="SeasonEnd">TV only: last season of a multi-season pack.</param>
+/// <param name="Episode">TV only: episode.</param>
+/// <param name="EpisodeEnd">TV only: last episode of a multi-episode release.</param>
+public record ResultDto(
+    int Id,
+    string Name,
+    string Category,
+    string Kind,
+    long Size,
+    int Seeders,
+    int Leechers,
+    bool Freeleech,
+    long Added,
+    double Score,
+    IReadOnlyList<string> Tags,
+    string? Warning,
+    string Title,
+    string Group,
+    string? Pack,
+    int? Season,
+    int? SeasonEnd,
+    int? Episode,
+    int? EpisodeEnd)
 {
     /// <summary>Maps a ranked result.</summary>
     /// <param name="r">Ranked result.</param>
     /// <returns>The DTO.</returns>
-    public static ResultDto From(Ranked r) => new(
-        r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
-        r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning);
+    public static ResultDto From(Ranked r) => From(ResultOrder.Arrange([r])[0]);
+
+    /// <summary>Maps an arranged result.</summary>
+    /// <param name="p">Result with its grouping.</param>
+    /// <returns>The DTO.</returns>
+    public static ResultDto From(Placed p)
+    {
+        var r = p.Result;
+        var e = p.Episode;
+        return new(
+            r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
+            r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning,
+            p.Title, p.Group, e?.Pack, e?.Season, e?.SeasonEnd, e?.Episode, e?.EpisodeEnd);
+    }
 }
+
+/// <summary>Poster and description lookups.</summary>
+/// <param name="Items">Found entries by key.</param>
+public record MetaDto(IReadOnlyDictionary<string, MediaInfo> Items);
 
 /// <summary>Downloads list.</summary>
 /// <param name="Downloads">Unfinished first, newest first.</param>

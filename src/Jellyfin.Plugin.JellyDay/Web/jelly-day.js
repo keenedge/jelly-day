@@ -126,6 +126,121 @@
         });
     }
 
+    // ---------- show / film grouping shared by both result lists ----------
+    //
+    // The server sends results already grouped by show or film (complete-series packs first, then seasons
+    // newest first, episodes in order). Each group gets a header; Meta fills in its poster and description.
+
+    var KIND_COLOR = { tv: '#29b6f6', movie: '#ffb300' };
+    var meta = {};
+
+    function kindColor(kind) {
+        return KIND_COLOR[kind] || '#78909c';
+    }
+
+    function range(a, b) {
+        return a == null ? '' : (b != null && b !== a ? a + '–' + b : String(a));
+    }
+
+    // "Complete series", "Season 5", "Seasons 1–5", or "" when the release names no season.
+    function seasonLabel(r) {
+        if (r.pack === 'series') {
+            return r.season != null ? 'Complete series (seasons ' + range(r.season, r.seasonEnd) + ')' : 'Complete series';
+        }
+        if (r.season == null) { return ''; }
+        return (r.seasonEnd != null && r.seasonEnd !== r.season ? 'Seasons ' : 'Season ') + range(r.season, r.seasonEnd);
+    }
+
+    function seasonKey(r) {
+        return r.pack === 'series' ? 'series' : r.season == null ? 'none' : r.season + '-' + (r.seasonEnd == null ? '' : r.seasonEnd);
+    }
+
+    // Season and episode as separate fields, for TV rows.
+    function episodeFields(r, cls) {
+        if (r.kind !== 'tv' || !r.pack) { return ''; }
+        var season = r.pack === 'series' ? (r.season != null ? range(r.season, r.seasonEnd) : 'All') : range(r.season, r.seasonEnd) || '–';
+        var episode = r.pack === 'episode' ? range(r.episode, r.episodeEnd) : 'All';
+        return '<div class="' + cls + '-eps">' +
+            '<span class="' + cls + '-fld"><span>Season</span>' + esc(season) + '</span>' +
+            '<span class="' + cls + '-fld"><span>Episode</span>' + esc(episode) + '</span></div>';
+    }
+
+    function groupHeader(r, cls) {
+        var known = /^(tv|movie):\d+$/.test(r.group);
+        return '<div class="' + cls + '-group" data-group="' + esc(known ? r.group : '') + '" style="border-left-color:' + kindColor(r.kind) + '">' +
+            '<div class="' + cls + '-poster" style="display:none"></div>' +
+            '<div class="' + cls + '-ginfo">' +
+            '<div class="' + cls + '-kind" style="color:' + kindColor(r.kind) + '">' + (r.kind === 'tv' ? 'TV series' : r.kind === 'movie' ? 'Movie' : 'Other') + '</div>' +
+            '<div class="' + cls + '-gtitle">' + esc(r.title || r.name) + '</div>' +
+            '<div class="' + cls + '-overview"></div>' +
+            '</div></div>';
+    }
+
+    function seasonHeader(r, cls) {
+        var label = seasonLabel(r);
+        return '<div class="' + cls + '-season" style="color:' + kindColor(r.kind) + '">' + esc(label || 'Other releases') + '</div>';
+    }
+
+    // Fills posters and descriptions into the group headers under el.
+    function fillMeta(el) {
+        var heads = el.querySelectorAll('[data-group]');
+        var want = [];
+        var seen = {};
+        var i;
+        for (i = 0; i < heads.length; i++) {
+            var g = heads[i].getAttribute('data-group');
+            if (g && !seen[g] && !meta.hasOwnProperty(g)) { seen[g] = true; want.push(g); }
+        }
+        function paint() {
+            for (var j = 0; j < heads.length; j++) {
+                var info = meta[heads[j].getAttribute('data-group')];
+                if (!info) { continue; }
+                var poster = heads[j].children[0];
+                if (info.poster && !poster.firstChild) {
+                    var img = document.createElement('img');
+                    img.alt = '';
+                    img.src = info.poster;
+                    img.onload = showPoster(poster);
+                    poster.appendChild(img);
+                }
+                var text = heads[j].children[1];
+                if (info.title) {
+                    text.children[1].textContent = info.title + (info.year ? ' (' + info.year + ')' : '');
+                }
+                if (info.overview) { text.children[2].textContent = info.overview; }
+            }
+        }
+        function showPoster(box) {
+            return function () { box.style.display = ''; };
+        }
+        paint();
+        if (!want.length) { return; }
+        for (i = 0; i < want.length; i++) { meta[want[i]] = null; } // asked for; don't ask again while waiting
+        api('GET', 'JellyDay/Meta?ids=' + encodeURIComponent(want.join(',')), null, function (err, data) {
+            var items = (!err && data && data.items) || {};
+            for (var k = 0; k < want.length; k++) {
+                if (items[want[k]]) {
+                    meta[want[k]] = items[want[k]];
+                } else if (err) {
+                    delete meta[want[k]]; // try again next time
+                }
+            }
+            if (el.parentNode || el === document.body) { paint(); }
+        });
+    }
+
+    // HTML for the headers that go before result r, given the result before it.
+    function headersBefore(r, prev, cls) {
+        var html = '';
+        if (!prev || prev.group !== r.group) {
+            html += groupHeader(r, cls);
+            if (r.kind === 'tv' && r.pack) { html += seasonHeader(r, cls); }
+        } else if (r.kind === 'tv' && seasonKey(prev) !== seasonKey(r)) {
+            html += seasonHeader(r, cls);
+        }
+        return html;
+    }
+
     function humanSize(n) {
         var units = ['B', 'KB', 'MB', 'GB', 'TB'];
         var size = n;
@@ -172,6 +287,19 @@
             '.jd-row{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 18px;border-radius:10px;border:3px solid #232a31;',
             'background:#1a2026;color:#eee;font-size:20px;cursor:pointer;font-family:inherit;}',
             '.jd-row:focus{background:#22303b;}',
+            '.jd-row{border-left-width:8px;}',
+            '.jd-group{display:-webkit-flex;display:flex;margin:22px 0 12px;padding:14px;border-radius:10px;background:#151a1f;border-left:8px solid #78909c;}',
+            '.jd-poster{-webkit-flex:0 0 140px;flex:0 0 140px;width:140px;height:210px;border-radius:6px;overflow:hidden;margin-right:20px;}',
+            '.jd-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
+            '.jd-ginfo{-webkit-flex:1;flex:1;min-width:0;}',
+            '.jd-kind{font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:1px;}',
+            '.jd-gtitle{font-size:28px;font-weight:600;margin:4px 0 8px;}',
+            '.jd-overview:empty,.jd-ss-overview:empty{display:none;}',
+            '.jd-overview{color:#bbb;font-size:18px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;}',
+            '.jd-season{font-size:19px;font-weight:700;margin:14px 0 8px 4px;}',
+            '.jd-eps{float:right;margin:0 0 6px 16px;}',
+            '.jd-fld{display:inline-block;margin-left:10px;padding:4px 12px;border-radius:6px;background:#262f38;text-align:center;font-size:22px;font-weight:700;min-width:70px;}',
+            '.jd-fld>span{display:block;font-size:12px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:1px;}',
             '.jd-name{font-size:21px;font-weight:600;word-break:break-all;}',
             '.jd-meta{margin-top:6px;color:#aaa;font-size:17px;}',
             '.jd-tag{display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:4px;background:#333c45;color:#ddd;font-size:15px;}',
@@ -441,7 +569,9 @@
             for (var t = 0; t < (r.tags || []).length; t++) {
                 tags += '<span class="jd-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
             }
-            html += '<button type="button" class="jd-f jd-row" data-i="' + i + '">' +
+            html += headersBefore(r, state.results[i - 1], 'jd');
+            html += '<button type="button" class="jd-f jd-row" data-i="' + i + '" style="border-left-color:' + kindColor(r.kind) + '">' +
+                episodeFields(r, 'jd') +
                 '<div class="jd-name">' + esc(r.name) + '</div>' +
                 '<div class="jd-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders, ' +
                 r.leechers + ' leechers · ' + age(r.added) + '</div>' +
@@ -452,6 +582,7 @@
         }
         list.innerHTML = html;
         list.scrollTop = 0;
+        fillMeta(list);
     }
 
     function rowAction(row) {
@@ -611,10 +742,17 @@
         if (list.contains(el)) {
             var lr = list.getBoundingClientRect();
             var er = el.getBoundingClientRect();
+            // Show the show's header (and season heading) along with the first row under it.
+            var top = er.top;
+            var prev = el.previousElementSibling;
+            while (prev && !/(^| )jd-f( |$)/.test(prev.className) && er.bottom - prev.getBoundingClientRect().top < lr.height - 40) {
+                top = prev.getBoundingClientRect().top;
+                prev = prev.previousElementSibling;
+            }
             if (er.bottom > lr.bottom - 20) {
                 list.scrollTop += er.bottom - lr.bottom + 40;
-            } else if (er.top < lr.top + 10) {
-                list.scrollTop -= lr.top - er.top + 20;
+            } else if (top < lr.top + 10) {
+                list.scrollTop -= lr.top - top + 20;
             }
         }
     }
@@ -625,6 +763,18 @@
         if (!cur || !overlay.contains(cur)) {
             focusEl(items[0]);
             return;
+        }
+        // In the result list, up and down go to the previous or next row, whatever headers lie between.
+        var list = overlay.querySelector('.jd-list');
+        if ((dir === KEY.UP || dir === KEY.DOWN) && list.contains(cur)) {
+            var rows = list.querySelectorAll('.jd-f');
+            for (var r = 0; r < rows.length; r++) {
+                if (rows[r] === cur) {
+                    var next = rows[dir === KEY.UP ? r - 1 : r + 1];
+                    if (next) { focusEl(next); return; }
+                    break;
+                }
+            }
         }
         var a = cur.getBoundingClientRect();
         var ax = (a.left + a.right) / 2;
@@ -724,6 +874,18 @@
             '.jd-ss-row{display:block;box-sizing:border-box;width:100%;text-align:left;margin:0 0 .6em;padding:.7em 1em;border-radius:.4em;',
             'border:2px solid transparent;background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer;}',
             '.jd-ss-row:hover{background:rgba(255,255,255,.1);}',
+            '.jd-ss-row{border-left-width:.35em;}',
+            '.jd-ss-group{display:-webkit-flex;display:flex;margin:1.2em 0 .6em;padding:.7em;border-radius:.4em;background:rgba(255,255,255,.04);border-left:.35em solid #78909c;}',
+            '.jd-ss-poster{-webkit-flex:0 0 6em;flex:0 0 6em;width:6em;height:9em;border-radius:.3em;overflow:hidden;margin-right:1em;}',
+            '.jd-ss-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
+            '.jd-ss-ginfo{-webkit-flex:1;flex:1;min-width:0;}',
+            '.jd-ss-kind{font-size:.75em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;}',
+            '.jd-ss-gtitle{font-size:1.3em;font-weight:600;margin:.15em 0 .35em;}',
+            '.jd-ss-overview{opacity:.75;font-size:.9em;line-height:1.4;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}',
+            '.jd-ss-season{font-weight:700;margin:.7em 0 .4em .2em;}',
+            '.jd-ss-eps{float:right;margin:0 0 .3em .8em;}',
+            '.jd-ss-fld{display:inline-block;margin-left:.5em;padding:.15em .6em;border-radius:.3em;background:rgba(255,255,255,.1);text-align:center;font-size:1.1em;font-weight:700;min-width:3.5em;}',
+            '.jd-ss-fld>span{display:block;font-size:.55em;font-weight:600;opacity:.65;text-transform:uppercase;letter-spacing:.08em;}',
             '.jd-ss-row:focus{outline:none;background:rgba(0,164,220,.22);border-color:#00a4dc;}',
             '.jd-ss-name{font-weight:600;word-break:break-all;}',
             '.jd-ss-meta{margin-top:.3em;opacity:.7;font-size:.9em;}',
@@ -863,7 +1025,9 @@
                 for (var t = 0; t < (r.tags || []).length; t++) {
                     tags += '<span class="jd-ss-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
                 }
-                html += '<button type="button" class="jd-ss-row" data-ss="' + i + '">' +
+                html += headersBefore(r, ss.results[i - 1], 'jd-ss');
+                html += '<button type="button" class="jd-ss-row" data-ss="' + i + '" style="border-left-color:' + kindColor(r.kind) + '">' +
+                    episodeFields(r, 'jd-ss') +
                     '<div class="jd-ss-name">' + esc(r.name) + '</div>' +
                     '<div class="jd-ss-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders · ' + age(r.added) + '</div>' +
                     (tags ? '<div>' + tags + '</div>' : '') +
@@ -877,6 +1041,7 @@
         }
         html += '</div>';
         ss.el.innerHTML = html;
+        fillMeta(ss.el);
         if (focusedRow !== null) {
             var again = ss.el.querySelector('[data-ss="' + focusedRow + '"]') || ss.el.querySelector('.jd-ss-row, .jd-ss-more');
             if (again) { try { again.focus(); } catch (e) { /* ignore */ } }

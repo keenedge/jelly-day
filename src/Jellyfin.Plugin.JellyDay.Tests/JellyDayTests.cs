@@ -210,6 +210,60 @@ public class JellyDayTests
         Assert.Contains("Just a moment", html.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Breaking Bad s01-s05 2160p uhd", "series", 1, 5, null, null)]
+    [InlineData("The Bad Guys Breaking In S01-2 1080p 10bit WEBRip", "series", 1, 2, null, null)]
+    [InlineData("Breaking Bad S05 2160p NF WEB-DL DDP5 1 HEVC DUAL-PD", "season", 5, null, null, null)]
+    [InlineData("Breaking Bad 2008 S03 REPACK1080p BluRay 10bit", "season", 3, null, null, null)]
+    [InlineData("Breaking Bad S00 1080p DD2 0 AVC REMUX-FraMeSToR", "season", 0, null, null, null)]
+    [InlineData("Breaking Bad S05E13 To'hajiilee 2160p NF WEB-DL", "episode", 5, null, 13, null)]
+    [InlineData("Show.Name.S01E01-E03.720p", "episode", 1, null, 1, 3)]
+    [InlineData("Show.Name.S01E01E02.720p", "episode", 1, null, 1, 2)]
+    [InlineData("Breaking.Bad.S04E07.720p.HDTV.x264-GRP", "episode", 4, null, 7, null)]
+    [InlineData("Show.S02E05.1080i.HDTV", "episode", 2, null, 5, null)]
+    [InlineData("Show.Name.2x05.HDTV", "episode", 2, null, 5, null)]
+    [InlineData("Show Name Season 4 1080p", "season", 4, null, null, null)]
+    [InlineData("Show Name Complete Series 1080p", "series", null, null, null, null)]
+    public void Episode_numbers_are_read_from_release_names(string name, string pack, int? season, int? seasonEnd, int? episode, int? episodeEnd)
+    {
+        var e = Naming.Episode(name);
+        Assert.Equal(pack, e.Pack);
+        Assert.Equal(season, e.Season);
+        Assert.Equal(seasonEnd, e.SeasonEnd);
+        Assert.Equal(episode, e.Episode);
+        Assert.Equal(episodeEnd, e.EpisodeEnd);
+    }
+
+    [Fact]
+    public void Tv_results_are_grouped_series_first_then_seasons_down_and_episodes_up()
+    {
+        Ranked R(int id, string name, string kind, int? tmdb) =>
+            new(new Torrent(id, name, "14", "TV/Packs", kind, 1, 1, 0, 0, 1, DateTimeOffset.UnixEpoch, false, null, tmdb), 0, null, [], null);
+        var ranked = new List<Ranked>
+        {
+            R(1, "Breaking Bad S04 REPACK 2160p NF WEB-DL", "tv", 1396),
+            R(2, "Dune Part Two 2024 2160p", "movie", 693134),
+            R(3, "Breaking Bad S05E03 Hazard Pay 1080p", "tv", 1396),
+            R(4, "Breaking Bad s01-s05 2160p uhd", "tv", 1396),
+            R(5, "Breaking Bad S05E01 Live Free or Die 1080p", "tv", 1396),
+            R(6, "Breaking Bad S05 2160p", "tv", 1396),
+            R(7, "Breaking.Bad.2008.S05E01.720p", "tv", null),
+            R(8, "Breaking Bad S04E07 Problem Dog 2160p", "tv", 1396),
+        };
+        var order = ResultOrder.Arrange(ranked);
+        Assert.Equal([4, 6, 5, 3, 1, 8, 2, 7], order.Select(p => p.Result.Torrent.Id));
+        Assert.Equal("tv:1396", order[0].Group);
+        Assert.Equal("movie:693134", order[6].Group);
+        Assert.Equal("Breaking Bad", order[^1].Title.Replace(" (2008)", string.Empty, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Posters_are_requested_small()
+    {
+        Assert.Equal("https://image.tmdb.org/t/p/w342/abc.jpg", MetadataLookup.SmallPoster("https://image.tmdb.org/t/p/original/abc.jpg"));
+        Assert.Null(MetadataLookup.SmallPoster(null));
+    }
+
     [Fact]
     public void Info_hash_matches_python_version()
     {

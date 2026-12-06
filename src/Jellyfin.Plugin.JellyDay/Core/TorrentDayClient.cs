@@ -292,7 +292,8 @@ public class TorrentDayClient
             Int(row, "files"),
             DateTimeOffset.FromUnixTimeSeconds(Lng(row, "ctime")),
             multiplier is 0,
-            string.IsNullOrEmpty(Str(row, "imdb-id")) ? null : Str(row, "imdb-id"));
+            string.IsNullOrEmpty(Str(row, "imdb-id")) ? null : Str(row, "imdb-id"),
+            Int(row, "tmdb-id") is > 0 and var tmdb ? tmdb : null);
     }
 
     private static string? Str(JsonElement row, string key)

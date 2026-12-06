@@ -17,6 +17,7 @@ namespace Jellyfin.Plugin.JellyDay.Core;
 /// <param name="Added">When it was uploaded.</param>
 /// <param name="Freeleech">Whether downloading it doesn't count against ratio.</param>
 /// <param name="Imdb">IMDb id, if TorrentDay knows it.</param>
+/// <param name="Tmdb">TMDb id, if TorrentDay knows it.</param>
 public sealed record Torrent(
     int Id,
     string Name,
@@ -30,7 +31,8 @@ public sealed record Torrent(
     int Files,
     DateTimeOffset Added,
     bool Freeleech,
-    string? Imdb);
+    string? Imdb,
+    int? Tmdb = null);
 
 /// <summary>A torrent with its ranking score.</summary>
 /// <param name="Torrent">The torrent.</param>
