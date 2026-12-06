@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/keenedge/jelly-day/main/images/jelly-day.png",
     "versions": [
       {
+        "version": "1.3.0.0",
+        "changelog": "Torrents section in Jellyfin's own search: type in the normal search box and TorrentDay matches show under your library results.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.3.0.0/jelly-day_1.3.0.0_jellyfin-12.zip",
+        "checksum": "0670f07c4b8af6dfe21f66c3353eb59d",
+        "timestamp": "2026-12-06T05:29:20Z"
+      },
+      {
         "version": "1.2.0.0",
         "changelog": "Everything is now named Jelly Day (settings carry over). Changing the rtorrent label in settings moves existing torrents to the new label.",
         "targetAbi": "12.0.0.0",
