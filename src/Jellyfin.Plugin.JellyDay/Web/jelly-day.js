@@ -700,6 +700,257 @@
         }
     }
 
+    // ---------- a "Torrents" section on Jellyfin's own search page ----------
+    //
+    // Jellyfin has no server-side hook for adding non-library results to its search, so the script watches
+    // for the search page (its text box, .searchfields-txtSearch, works in every layout) and adds a section
+    // after Jellyfin's own Movies/Shows/... sections. React owns those, so the section is kept as the page's
+    // last child instead of being put inside them.
+
+    var SS_LIMIT = 10;
+    var SS_DELAY = 700;
+    var ss = { q: '', results: [], err: null, loading: false, seq: 0, el: null, page: null, observer: null, armed: null, timer: null, cache: {}, cacheKeys: [] };
+
+    function ssEnabled() {
+        return !standalone && status && status.allowed && status.showInSearch && status.canSearch;
+    }
+
+    function ssAddStyles() {
+        if (document.getElementById('jd-ss-style')) {
+            return;
+        }
+        var css = [
+            '.jd-ss .jd-ss-hint{font-size:.8em;font-weight:normal;opacity:.6;margin-left:.8em;}',
+            '.jd-ss-row{display:block;box-sizing:border-box;width:100%;text-align:left;margin:0 0 .6em;padding:.7em 1em;border-radius:.4em;',
+            'border:2px solid transparent;background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer;}',
+            '.jd-ss-row:hover{background:rgba(255,255,255,.1);}',
+            '.jd-ss-row:focus{outline:none;background:rgba(0,164,220,.22);border-color:#00a4dc;}',
+            '.jd-ss-name{font-weight:600;word-break:break-all;}',
+            '.jd-ss-meta{margin-top:.3em;opacity:.7;font-size:.9em;}',
+            '.jd-ss-tag{display:inline-block;margin:.35em .35em 0 0;padding:.05em .45em;border-radius:.25em;background:rgba(255,255,255,.12);font-size:.8em;}',
+            '.jd-ss-tag.jd-fl{background:#2e7d32;color:#fff;}',
+            '.jd-ss-warn{margin-top:.3em;color:#ffb74d;font-size:.9em;}',
+            '.jd-ss-act{display:none;margin-top:.45em;font-weight:600;color:#00a4dc;}',
+            '.jd-armed .jd-ss-act,.jd-sent .jd-ss-act,.jd-failed .jd-ss-act,.jd-sending .jd-ss-act{display:block;}',
+            '.jd-ss-row.jd-armed{border-color:#00a4dc;}',
+            '.jd-sent .jd-ss-act{color:#81c784;}',
+            '.jd-failed .jd-ss-act{color:#ff8a80;}',
+            '.jd-ss-msg{opacity:.75;margin:0 0 .8em;}',
+            '.jd-ss-msg.jd-err{color:#ff8a80;opacity:1;}',
+            '.jd-ss-more{display:inline-block;margin:.2em 0 1em;padding:.6em 1.2em;border-radius:.4em;border:2px solid transparent;',
+            'background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer;}',
+            '.jd-ss-more:focus{outline:none;border-color:#00a4dc;background:rgba(0,164,220,.22);}'
+        ].join('');
+        var style = document.createElement('style');
+        style.id = 'jd-ss-style';
+        style.appendChild(document.createTextNode(css));
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    // Jellyfin's search box, if the search page is showing. Old pages can stay in the DOM, hidden.
+    function ssInput() {
+        var inputs = document.querySelectorAll('input.searchfields-txtSearch');
+        for (var i = 0; i < inputs.length; i++) {
+            if (visible(inputs[i])) { return inputs[i]; }
+        }
+        return null;
+    }
+
+    // The element holding the search box and the result sections.
+    function ssPageOf(input) {
+        var el = input;
+        while (el && el !== document.body) {
+            if (el.className && (' ' + el.className + ' ').indexOf(' searchFields ') >= 0) {
+                return el.parentNode;
+            }
+            el = el.parentNode;
+        }
+        return null;
+    }
+
+    function ssRemove() {
+        if (ss.observer) { ss.observer.disconnect(); ss.observer = null; }
+        if (ss.el && ss.el.parentNode) { ss.el.parentNode.removeChild(ss.el); }
+        ss.el = null;
+        ss.page = null;
+    }
+
+    // Keep the section after Jellyfin's own sections, which React adds and replaces as the query changes.
+    function ssPlace() {
+        if (!ss.el || !ss.page) { return; }
+        if (ss.el.parentNode !== ss.page || ss.page.lastChild !== ss.el) {
+            ss.page.appendChild(ss.el);
+        }
+    }
+
+    function ssSync() {
+        var input = ssEnabled() ? ssInput() : null;
+        var query = input ? input.value.replace(/^\s+|\s+$/g, '') : '';
+        if (!input || query.length < 2) {
+            ss.seq++;
+            ss.q = '';
+            ss.loading = false;
+            ssRemove();
+            return;
+        }
+        var page = ssPageOf(input);
+        if (!page) { return; }
+        if (page !== ss.page || !ss.el) {
+            ssRemove();
+            ssAddStyles();
+            ss.page = page;
+            ss.el = document.createElement('div');
+            ss.el.className = 'verticalSection jd-ss';
+            ss.el.addEventListener('click', ssClick, false);
+            if (window.MutationObserver) {
+                ss.observer = new MutationObserver(ssPlace);
+                ss.observer.observe(page, { childList: true });
+            }
+            ss.q = '';
+        }
+        ssPlace();
+        if (query !== ss.q) {
+            ss.q = query;
+            ssSearch(query);
+        }
+    }
+
+    function ssSearch(query) {
+        var seq = ++ss.seq;
+        ss.armed = null;
+        if (ss.cache[query.toLowerCase()] && Date.now() - ss.cache[query.toLowerCase()].at < 5 * 60000) {
+            ss.loading = false;
+            ss.err = null;
+            ss.results = ss.cache[query.toLowerCase()].results;
+            ssRender();
+            return;
+        }
+        ss.loading = true;
+        ss.err = null;
+        ss.results = [];
+        ssRender();
+        api('GET', 'JellyDay/Search?q=' + encodeURIComponent(query), null, function (err, data) {
+            if (seq !== ss.seq) { return; } // the user typed something else meanwhile
+            ss.loading = false;
+            ss.err = err;
+            ss.results = err ? [] : (data && data.results) || [];
+            if (!err) {
+                ss.cache[query.toLowerCase()] = { at: Date.now(), results: ss.results };
+                ss.cacheKeys.push(query.toLowerCase());
+                if (ss.cacheKeys.length > 20) { delete ss.cache[ss.cacheKeys.shift()]; }
+            }
+            ssRender();
+        });
+    }
+
+    function ssRender() {
+        if (!ss.el) { return; }
+        // Keep the remote's place if the section is redrawn while a row has focus.
+        var focusedRow = ss.el.contains(document.activeElement) ? document.activeElement.getAttribute('data-ss') : null;
+        var html = '<h2 class="sectionTitle sectionTitle-cards padded-left padded-right">Torrents' +
+            '<span class="jd-ss-hint">from TorrentDay</span></h2><div class="padded-left padded-right">';
+        if (ss.loading) {
+            html += '<div class="jd-ss-msg">Searching TorrentDay for “' + esc(ss.q) + '”…</div>';
+        } else if (ss.err) {
+            html += '<div class="jd-ss-msg jd-err">' + esc(ss.err) + '</div>';
+        } else if (!ss.results.length) {
+            html += '<div class="jd-ss-msg">No torrents found for “' + esc(ss.q) + '”.</div>';
+        } else {
+            html += '<div class="jd-ss-msg">Press OK (or click) twice on a torrent to send it to the seedbox.</div><div class="jd-ss-list">';
+            for (var i = 0; i < ss.results.length && i < SS_LIMIT; i++) {
+                var r = ss.results[i];
+                var tags = '';
+                for (var t = 0; t < (r.tags || []).length; t++) {
+                    tags += '<span class="jd-ss-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
+                }
+                html += '<button type="button" class="jd-ss-row" data-ss="' + i + '">' +
+                    '<div class="jd-ss-name">' + esc(r.name) + '</div>' +
+                    '<div class="jd-ss-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders · ' + age(r.added) + '</div>' +
+                    (tags ? '<div>' + tags + '</div>' : '') +
+                    (r.warning ? '<div class="jd-ss-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
+                    '<div class="jd-ss-act"></div>' +
+                    '</button>';
+            }
+            html += '</div>';
+            html += '<button type="button" class="jd-ss-more" data-ss-more="1">' +
+                (ss.results.length > SS_LIMIT ? 'Show all ' + ss.results.length + ' torrents' : 'Open in Jelly Day') + '</button>';
+        }
+        html += '</div>';
+        ss.el.innerHTML = html;
+        if (focusedRow !== null) {
+            var again = ss.el.querySelector('[data-ss="' + focusedRow + '"]') || ss.el.querySelector('.jd-ss-row, .jd-ss-more');
+            if (again) { try { again.focus(); } catch (e) { /* ignore */ } }
+        }
+    }
+
+    function ssDisarm() {
+        if (ss.armed) {
+            removeClass(ss.armed, 'jd-armed');
+            ss.armed.querySelector('.jd-ss-act').textContent = '';
+            ss.armed = null;
+        }
+    }
+
+    function ssClick(e) {
+        var el = e.target;
+        while (el && el !== ss.el && !(el.getAttribute && (el.hasAttribute('data-ss') || el.hasAttribute('data-ss-more')))) {
+            el = el.parentNode;
+        }
+        if (!el || el === ss.el) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        if (el.hasAttribute('data-ss-more')) {
+            ssDisarm();
+            state.q = ss.q;
+            state.type = '';
+            state.free = false;
+            state.view = 'search';
+            state.results = ss.results;
+            open();
+            return;
+        }
+        var r = ss.results[parseInt(el.getAttribute('data-ss'), 10)];
+        if (!r || el.className.indexOf('jd-sending') >= 0 || el.className.indexOf('jd-sent') >= 0) {
+            return;
+        }
+        var act = el.querySelector('.jd-ss-act');
+        if (ss.armed !== el) {
+            ssDisarm();
+            ss.armed = el;
+            removeClass(el, 'jd-failed');
+            addClass(el, 'jd-armed');
+            act.textContent = status && !status.canSend ? 'An admin needs to set up the seedbox (rtorrent) first.' : 'Press OK again to send this to the seedbox.';
+            return;
+        }
+        ss.armed = null;
+        removeClass(el, 'jd-armed');
+        addClass(el, 'jd-sending');
+        act.textContent = 'Sending…';
+        api('POST', 'JellyDay/Grab', { Id: r.id }, function (err, data) {
+            removeClass(el, 'jd-sending');
+            if (err) {
+                addClass(el, 'jd-failed');
+                act.textContent = 'Failed: ' + err;
+            } else {
+                addClass(el, 'jd-sent');
+                act.textContent = '✓ Sent to the seedbox: ' + ((data && data.directory) || '') + '.';
+            }
+        });
+    }
+
+    // Moving off an armed row cancels it, like on the Jelly Day screen.
+    document.addEventListener('focusin', function (e) {
+        if (ss.armed && e.target !== ss.armed) { ssDisarm(); }
+    }, false);
+
+    // Search shortly after typing stops, like Jellyfin does for its own sections.
+    document.addEventListener('input', function (e) {
+        var t = e.target;
+        if (!t || !t.className || String(t.className).indexOf('searchfields-txtSearch') < 0) { return; }
+        if (ss.timer) { clearTimeout(ss.timer); }
+        ss.timer = setTimeout(function () { ss.timer = null; ssSync(); }, SS_DELAY);
+    }, true);
+
     // ---------- start ----------
 
     window.addEventListener('keydown', onKey, true);
@@ -789,6 +1040,7 @@
     setInterval(function () {
         refreshStatus();
         ensureButton();
+        if (!ss.timer) { ssSync(); }
         updateDiagnostics();
     }, 1500);
     refreshStatus();

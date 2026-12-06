@@ -113,6 +113,13 @@
                     </div>
                     <div class="checkboxContainer">
                         <label class="emby-checkbox-label">
+                            <input id="ShowInJellyfinSearch" type="checkbox" is="emby-checkbox" />
+                            <span>Add a Torrents section to Jellyfin's search results</span>
+                        </label>
+                        <div class="fieldDescription">Typing in Jellyfin's search box also searches TorrentDay and lists the matches under your library results.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
                             <input id="ShowDiagnostics" type="checkbox" is="emby-checkbox" />
                             <span>Show a diagnostics panel on screen (troubleshooting the TV app)</span>
                         </label>
@@ -136,7 +143,7 @@
                 var text = ['TdCookie', 'TdBaseUrl', 'TdUserAgent', 'TdCategories', 'RtXmlRpcUrl', 'RtUsername', 'RtPassword',
                     'RtLabel', 'RtDirMovies', 'RtDirTv', 'RtDirDefault', 'PreferResolutions', 'AllowedUsers'];
                 var nums = ['MinSeeders', 'MaxResults'];
-                var bools = ['MovieFolderYear', 'InjectWebButton', 'ShowDiagnostics'];
+                var bools = ['MovieFolderYear', 'InjectWebButton', 'ShowInJellyfinSearch', 'ShowDiagnostics'];
                 var page = document.querySelector('#JellyDayConfigPage');
                 var savedLabel = null;
 

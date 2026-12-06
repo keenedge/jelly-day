@@ -68,6 +68,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether to add the search button to Jellyfin's web interface.</summary>
     public bool InjectWebButton { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether to add a "Torrents" section to Jellyfin's own search page.</summary>
+    public bool ShowInJellyfinSearch { get; set; } = true;
+
+    /// <summary>Gets a value indicating whether the web interface needs the plugin's script at all.</summary>
+    public bool NeedsWebScript => InjectWebButton || ShowInJellyfinSearch;
+
     /// <summary>Gets or sets a value indicating whether to show a small diagnostics panel in the web and TV app (for troubleshooting).</summary>
     public bool ShowDiagnostics { get; set; }
 }
