@@ -17,6 +17,7 @@ PACKAGE = {
                    "gets a search button, including in the LG TV app.",
     "owner": "keenedge",
     "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/keenedge/jelly-day/main/images/jelly-day.png",
 }
 
 
