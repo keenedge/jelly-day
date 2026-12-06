@@ -19,6 +19,7 @@ for target in 12 10.11; do
   dotnet publish src/Jellyfin.Plugin.Tor2Jelly -c Release -p:JellyfinTarget=$target \
     -p:Version=$VERSION -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION -o "$out" --nologo -v quiet
   find "$out" -type f ! -name 'Jellyfin.Plugin.Tor2Jelly.dll' -delete
+  cp images/jelly-day.png "$out/"
   cat > "$out/meta.json" <<JSON
 {
   "category": "General",
@@ -31,11 +32,12 @@ for target in 12 10.11; do
   "targetAbi": "$abi",
   "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "version": "$VERSION",
+  "imagePath": "jelly-day.png",
   "status": "Active",
   "autoUpdate": true,
   "assemblies": ["Jellyfin.Plugin.Tor2Jelly.dll"]
 }
 JSON
-  (cd "$out" && zip -qX "../tor2jelly_${VERSION}_jellyfin-${target}.zip" Jellyfin.Plugin.Tor2Jelly.dll meta.json)
+  (cd "$out" && zip -qX "../tor2jelly_${VERSION}_jellyfin-${target}.zip" Jellyfin.Plugin.Tor2Jelly.dll meta.json jelly-day.png)
   echo "dist/tor2jelly_${VERSION}_jellyfin-${target}.zip"
 done

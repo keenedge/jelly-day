@@ -208,19 +208,23 @@
         var classic = document.querySelectorAll('.headerRight');
         for (var i = 0; i < classic.length; i++) {
             if (visible(classic[i])) {
-                return { el: classic[i], modern: false };
+                var userBtn0 = classic[i].querySelector('.headerUserButton');
+                return { el: classic[i], before: userBtn0 && userBtn0.parentNode === classic[i] ? userBtn0 : null, modern: false };
             }
         }
+        // Modern layout: always right before the user's avatar button, so it sits in the same place for
+        // every user and page. Matched by the avatar, not the label, so it works in every language.
         var bars = document.querySelectorAll('header.MuiAppBar-root, .MuiAppBar-root');
         for (var j = 0; j < bars.length; j++) {
             if (!visible(bars[j])) { continue; }
-            var icons = bars[j].querySelectorAll('.MuiToolbar-root button.MuiIconButton-root');
-            if (icons.length) {
-                return { el: icons[icons.length - 1].parentNode, modern: true };
+            var avatar = bars[j].querySelector('.MuiAvatar-root');
+            var userBtn = avatar && avatar.closest ? avatar.closest('button, a') : null;
+            if (!userBtn) {
+                var labelled = bars[j].querySelector('button[aria-label="User Menu"]');
+                userBtn = labelled || null;
             }
-            var toolbar = bars[j].querySelector('.MuiToolbar-root');
-            if (toolbar) {
-                return { el: toolbar, modern: true };
+            if (userBtn && userBtn.parentNode) {
+                return { el: userBtn.parentNode, before: userBtn, modern: true };
             }
         }
         return null;
@@ -231,10 +235,10 @@
             return;
         }
         var existing = document.querySelector('.t2j-headerbtn');
-        if (existing && visible(existing)) {
+        var target = headerTarget();
+        if (existing && visible(existing) && (!target || !target.before || existing.nextSibling === target.before)) {
             return;
         }
-        var target = headerTarget();
         if (target) {
             noHeaderSince = 0;
         } else if (!noHeaderSince) {
@@ -245,7 +249,7 @@
             return;
         }
         if (existing && target) {
-            existing.parentNode.removeChild(existing); // the layout changed; move it to the visible header
+            existing.parentNode.removeChild(existing); // the layout or header changed; move it next to the avatar
         } else if (existing || (!target && document.querySelector('.t2j-fab'))) {
             return;
         }
@@ -266,7 +270,7 @@
                 btn.setAttribute('is', 'paper-icon-button-light');
                 btn.className = 't2j-headerbtn headerButton headerButtonRight paper-icon-button-light';
             }
-            target.el.insertBefore(btn, target.el.firstChild);
+            target.el.insertBefore(btn, target.before || target.el.firstChild);
             var fab = document.querySelector('.t2j-fab');
             if (fab) { fab.parentNode.removeChild(fab); }
         } else if (document.body) {
