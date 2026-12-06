@@ -27,9 +27,9 @@
     var overlay = null;
     var lastFocus = null;
     var noHeaderSince = 0;
-    var state = { q: '', type: '', free: false, results: [], armed: null, busy: false, view: 'search' };
+    var state = { q: '', type: '', res: '1080p', free: false, results: [], armed: null, busy: false, view: 'search' };
     var dlTimer = null;
-    var SEARCH_HINT = 'Pick a result, then press OK (or click) twice to send it to the seedbox. Back closes this screen.';
+    var SEARCH_HINT = 'Pick a result, then press OK (or click) twice to send it to the seedbox. Press Right for other copies (+N). Back closes this screen.';
     var DL_HINT = 'What has been sent to the seedbox, refreshed every few seconds. Back closes this screen.';
 
     // ---------- plumbing ----------
@@ -118,6 +118,10 @@
             }
         };
         xhr.send(body ? JSON.stringify(body) : null);
+    }
+
+    function resParam(res) {
+        return res ? '&res=' + encodeURIComponent(res) : '';
     }
 
     function esc(s) {
@@ -229,6 +233,46 @@
         });
     }
 
+    // The results with their show and season headers. In a season that has a full-season pack, the single
+    // episodes go behind an "Episodes" button (data-eps), in a hidden box that the button opens.
+    function listHtml(results, limit, cls, item) {
+        var html = '';
+        var inBox = false;
+        var n = Math.min(results.length, limit);
+        for (var i = 0; i < n; i++) {
+            var r = results[i];
+            var prev = results[i - 1];
+            if (inBox && (prev.group !== r.group || seasonKey(prev) !== seasonKey(r))) {
+                html += '</div>';
+                inBox = false;
+            }
+            html += headersBefore(r, prev, cls);
+            if (!inBox && r.kind === 'tv' && r.pack === 'episode' && prev && prev.group === r.group &&
+                prev.pack === 'season' && seasonKey(prev) === seasonKey(r)) {
+                var count = 0;
+                for (var j = i; j < n && results[j].group === r.group && seasonKey(results[j]) === seasonKey(r); j++) { count++; }
+                html += '<button type="button" class="' + (cls === 'jd' ? 'jd-f ' : '') + cls + '-epbtn" data-eps="' + i + '" aria-expanded="false">' + epsLabel(count, false) + '</button>' +
+                    '<div class="' + cls + '-epbox" data-epbox="' + i + '">';
+                inBox = true;
+            }
+            html += item(r, i);
+        }
+        return html + (inBox ? '</div>' : '');
+    }
+
+    function epsLabel(count, open) {
+        return (open ? 'Hide episodes' : 'Episodes') + ' (' + count + ')';
+    }
+
+    function toggleEpisodes(btn, root) {
+        var box = root.querySelector('[data-epbox="' + btn.getAttribute('data-eps') + '"]');
+        if (!box) { return; }
+        var open = !/(^| )jd-open( |$)/.test(box.className);
+        (open ? addClass : removeClass)(box, 'jd-open');
+        btn.textContent = epsLabel(box.querySelectorAll('[data-i]:not([data-c]),[data-ss]:not([data-ssc])').length, open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
     // HTML for the headers that go before result r, given the result before it.
     function headersBefore(r, prev, cls) {
         var html = '';
@@ -276,6 +320,8 @@
             '#jd-overlay *{box-sizing:border-box;}',
             '.jd-top{padding:24px 3% 12px;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;}',
             '.jd-top>*{margin:6px 10px 6px 0;}',
+            '.jd-radios{display:-webkit-inline-flex;display:inline-flex;}',
+            '.jd-radios>*{margin-right:6px;}',
             '.jd-title{font-size:28px;font-weight:600;margin-right:24px;color:#00a4dc;}',
             '#jd-q{-webkit-flex:1 1 320px;flex:1 1 320px;min-width:200px;font-size:24px;padding:12px 16px;border-radius:8px;border:3px solid #444;background:#1c2228;color:#fff;}',
             '.jd-btn2{font-size:20px;padding:12px 18px;border-radius:8px;border:3px solid #333;background:#262d34;color:#ddd;cursor:pointer;}',
@@ -288,6 +334,20 @@
             'background:#1a2026;color:#eee;font-size:20px;cursor:pointer;font-family:inherit;}',
             '.jd-row:focus{background:#22303b;}',
             '.jd-row{border-left-width:8px;}',
+            '.jd-line{display:-webkit-flex;display:flex;-webkit-align-items:stretch;align-items:stretch;margin:0 0 10px;}',
+            '.jd-line>.jd-row{-webkit-flex:1;flex:1;min-width:0;margin:0;}',
+            '.jd-more{-webkit-flex:0 0 96px;flex:0 0 96px;margin-left:10px;border-radius:10px;border:3px solid #232a31;background:#1a2026;color:#ddd;cursor:pointer;font-family:inherit;text-align:center;}',
+            '.jd-more b{display:block;font-size:24px;}',
+            '.jd-more span{display:block;font-size:14px;color:#999;}',
+            '.jd-more:focus{background:#22303b;}',
+            '.jd-epbtn{display:block;margin:0 0 10px;padding:10px 18px;border-radius:10px;border:3px solid #232a31;background:#1a2026;color:#29b6f6;font-size:19px;font-weight:600;cursor:pointer;font-family:inherit;}',
+            '.jd-epbtn:focus{background:#22303b;}',
+            '.jd-epbox{display:none;margin-left:24px;}',
+            '.jd-epbox.jd-open{display:block;}',
+            '.jd-copies{display:none;margin:-4px 0 14px 40px;}',
+            '.jd-copies.jd-open{display:block;}',
+            '.jd-copy{padding:10px 16px;font-size:18px;}',
+            '.jd-copy .jd-name{font-size:18px;}',
             '.jd-group{display:-webkit-flex;display:flex;margin:22px 0 12px;padding:14px;border-radius:10px;background:#151a1f;border-left:8px solid #78909c;}',
             '.jd-poster{-webkit-flex:0 0 140px;flex:0 0 140px;width:140px;height:210px;border-radius:6px;overflow:hidden;margin-right:20px;}',
             '.jd-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
@@ -466,6 +526,11 @@
             '<button type="button" class="jd-f jd-btn2" data-type="">All</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="movies">Movies</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="tv">TV</button>' +
+            '<span class="jd-radios" role="radiogroup" aria-label="Quality">' +
+            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="1080p">1080p</button>' +
+            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="2160p">2160p</button>' +
+            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="">All qualities</button>' +
+            '</span>' +
             '<button type="button" class="jd-f jd-btn2" data-act="free">Freeleech only</button>' +
             '<button type="button" class="jd-f jd-btn2" data-act="downloads">Downloads</button>' +
             '<button type="button" class="jd-f jd-btn2" data-act="close">Close</button>' +
@@ -520,6 +585,12 @@
         for (var i = 0; i < types.length; i++) {
             (types[i].getAttribute('data-type') === state.type ? addClass : removeClass)(types[i], 'jd-on');
         }
+        var res = overlay.querySelectorAll('[data-res]');
+        for (var j = 0; j < res.length; j++) {
+            var on = res[j].getAttribute('data-res') === state.res;
+            (on ? addClass : removeClass)(res[j], 'jd-on');
+            res[j].setAttribute('aria-checked', on ? 'true' : 'false');
+        }
         var dl = overlay.querySelector('[data-act="downloads"]');
         (state.view === 'downloads' ? addClass : removeClass)(dl, 'jd-on');
         overlay.querySelector('.jd-hint').textContent = state.view === 'downloads' ? DL_HINT : SEARCH_HINT;
@@ -544,7 +615,7 @@
         stopTimer();
         syncToggles();
         message('Searching for “' + state.q + '”…');
-        var url = 'JellyDay/Search?q=' + encodeURIComponent(state.q) + (state.free ? '&free=true' : '') + (state.type ? '&type=' + state.type : '');
+        var url = 'JellyDay/Search?q=' + encodeURIComponent(state.q) + (state.free ? '&free=true' : '') + (state.type ? '&type=' + state.type : '') + resParam(state.res);
         api('GET', url, null, function (err, data) {
             state.busy = false;
             if (!overlay) { return; }
@@ -553,7 +624,11 @@
                 return;
             }
             state.results = (data && data.results) || [];
-            message(state.results.length ? state.results.length + ' results, best first.' : 'No matches.');
+            var total = (data && data.total) || state.results.length;
+            var other = ((data && data.allQualities) || 0) - total;
+            message(!state.results.length ? (other > 0 ? 'No ' + state.res + ' matches; ' + other + ' in other qualities. Pick “All qualities” to see them.' : 'No matches.') :
+                state.results.length + ' listings, best first' +
+                (total > state.results.length ? ' (' + total + ' torrents; identical copies are grouped under +N).' : '.'));
             renderResults();
             var first = overlay.querySelector('.jd-row');
             if (first) { focusEl(first); }
@@ -562,32 +637,65 @@
 
     function renderResults() {
         var list = overlay.querySelector('.jd-list');
-        var html = '';
-        for (var i = 0; i < state.results.length; i++) {
-            var r = state.results[i];
-            var tags = '';
-            for (var t = 0; t < (r.tags || []).length; t++) {
-                tags += '<span class="jd-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
-            }
-            html += headersBefore(r, state.results[i - 1], 'jd');
-            html += '<button type="button" class="jd-f jd-row" data-i="' + i + '" style="border-left-color:' + kindColor(r.kind) + '">' +
-                episodeFields(r, 'jd') +
-                '<div class="jd-name">' + esc(r.name) + '</div>' +
-                '<div class="jd-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders, ' +
-                r.leechers + ' leechers · ' + age(r.added) + '</div>' +
-                (tags ? '<div>' + tags + '</div>' : '') +
-                (r.warning ? '<div class="jd-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
-                '<div class="jd-act"></div>' +
-                '</button>';
-        }
+        var html = listHtml(state.results, state.results.length, 'jd', function (r, i) {
+            var n = (r.copies || []).length;
+            return '<div class="jd-item"><div class="jd-line">' + resultRow(r, 'data-i="' + i + '"', false) +
+                (n ? '<button type="button" class="jd-f jd-more" data-more="' + i + '" aria-expanded="false">' + moreLabel(n, false) + '</button>' : '') +
+                '</div>' + (n ? '<div class="jd-copies" data-copies="' + i + '"></div>' : '') + '</div>';
+        });
         list.innerHTML = html;
         list.scrollTop = 0;
         fillMeta(list);
     }
 
-    function rowAction(row) {
-        var i = parseInt(row.getAttribute('data-i'), 10);
+    function resultRow(r, attrs, isCopy) {
+        var tags = '';
+        for (var t = 0; t < (r.tags || []).length; t++) {
+            tags += '<span class="jd-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
+        }
+        return '<button type="button" class="jd-f jd-row' + (isCopy ? ' jd-copy' : '') + '" ' + attrs + ' style="border-left-color:' + kindColor(r.kind) + '">' +
+            (isCopy ? '' : episodeFields(r, 'jd')) +
+            '<div class="jd-name">' + esc(r.name) + '</div>' +
+            '<div class="jd-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders, ' +
+            r.leechers + ' leechers · ' + age(r.added) + '</div>' +
+            (tags ? '<div>' + tags + '</div>' : '') +
+            (r.warning ? '<div class="jd-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
+            '<div class="jd-act"></div>' +
+            '</button>';
+    }
+
+    function moreLabel(n, open) {
+        return open ? '<b>Hide</b><span>copies</span>' : '<b>+' + n + '</b><span>' + (n === 1 ? 'copy' : 'copies') + '</span>';
+    }
+
+    // Shows or hides the other copies of a listing. They are drawn the first time they are opened.
+    function toggleCopies(btn) {
+        var i = parseInt(btn.getAttribute('data-more'), 10);
         var r = state.results[i];
+        var box = overlay.querySelector('[data-copies="' + i + '"]');
+        if (!r || !box) { return; }
+        var open = !/(^| )jd-open( |$)/.test(box.className);
+        if (open && !box.firstChild) {
+            var html = '';
+            for (var c = 0; c < r.copies.length; c++) {
+                html += resultRow(r.copies[c], 'data-i="' + i + '" data-c="' + c + '"', true);
+            }
+            box.innerHTML = html;
+        }
+        (open ? addClass : removeClass)(box, 'jd-open');
+        btn.innerHTML = moreLabel(r.copies.length, open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!open && state.armed && box.contains(state.armed)) { disarm(); }
+    }
+
+    function rowResult(row, results) {
+        var r = results[parseInt(row.getAttribute('data-i'), 10)];
+        var c = row.getAttribute('data-c');
+        return r && c !== null ? (r.copies || [])[parseInt(c, 10)] : r;
+    }
+
+    function rowAction(row) {
+        var r = rowResult(row, state.results);
         if (!r || row.className.indexOf('jd-sending') >= 0 || row.className.indexOf('jd-sent') >= 0) {
             return;
         }
@@ -717,7 +825,14 @@
         if (act === 'downloads') { showDownloads(); return; }
         if (act === 'close') { close(); return; }
         if (act === 'free') { state.free = !state.free; backToSearch(); return; }
+        if (el.hasAttribute('data-res')) { state.res = el.getAttribute('data-res'); backToSearch(); return; }
         if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); backToSearch(); return; }
+        if (el.hasAttribute('data-more')) { toggleCopies(el); return; }
+        if (el.hasAttribute('data-eps')) {
+            toggleEpisodes(el, overlay);
+            if (state.armed && !(state.armed.offsetWidth || state.armed.offsetHeight)) { disarm(); }
+            return;
+        }
         if (el.hasAttribute('data-i')) { rowAction(el); }
     }
 
@@ -744,7 +859,9 @@
             var er = el.getBoundingClientRect();
             // Show the show's header (and season heading) along with the first row under it.
             var top = er.top;
-            var prev = el.previousElementSibling;
+            var item = el;
+            while (item.parentNode !== list) { item = item.parentNode; }
+            var prev = item.previousElementSibling;
             while (prev && !/(^| )jd-f( |$)/.test(prev.className) && er.bottom - prev.getBoundingClientRect().top < lr.height - 40) {
                 top = prev.getBoundingClientRect().top;
                 prev = prev.previousElementSibling;
@@ -767,9 +884,14 @@
         // In the result list, up and down go to the previous or next row, whatever headers lie between.
         var list = overlay.querySelector('.jd-list');
         if ((dir === KEY.UP || dir === KEY.DOWN) && list.contains(cur)) {
-            var rows = list.querySelectorAll('.jd-f');
+            var from = cur.hasAttribute('data-more') ? cur.parentNode.querySelector('.jd-row') : cur;
+            var all = list.querySelectorAll('.jd-row, .jd-epbtn');
+            var rows = [];
+            for (var v = 0; v < all.length; v++) {
+                if (all[v].offsetWidth || all[v].offsetHeight) { rows.push(all[v]); }
+            }
             for (var r = 0; r < rows.length; r++) {
-                if (rows[r] === cur) {
+                if (rows[r] === from) {
                     var next = rows[dir === KEY.UP ? r - 1 : r + 1];
                     if (next) { focusEl(next); return; }
                     break;
@@ -875,6 +997,21 @@
             'border:2px solid transparent;background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer;}',
             '.jd-ss-row:hover{background:rgba(255,255,255,.1);}',
             '.jd-ss-row{border-left-width:.35em;}',
+            '.jd-ss-line{display:-webkit-flex;display:flex;-webkit-align-items:stretch;align-items:stretch;margin:0 0 .6em;}',
+            '.jd-ss-line>.jd-ss-row{-webkit-flex:1;flex:1;min-width:0;margin:0;}',
+            '.jd-ss-copiesbtn{-webkit-flex:0 0 4.5em;flex:0 0 4.5em;margin-left:.5em;border-radius:.4em;border:2px solid transparent;background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer;text-align:center;}',
+            '.jd-ss-copiesbtn b{display:block;font-size:1.2em;}',
+            '.jd-ss-copiesbtn span{display:block;font-size:.7em;opacity:.65;}',
+            '.jd-ss-copiesbtn:hover{background:rgba(255,255,255,.1);}',
+            '.jd-ss-copiesbtn:focus{outline:none;background:rgba(0,164,220,.22);border-color:#00a4dc;}',
+            '.jd-ss-epbtn{display:block;margin:0 0 .6em;padding:.5em 1em;border-radius:.4em;border:2px solid transparent;background:rgba(255,255,255,.06);color:#29b6f6;font:inherit;font-weight:600;cursor:pointer;}',
+            '.jd-ss-epbtn:hover{background:rgba(255,255,255,.1);}',
+            '.jd-ss-epbtn:focus{outline:none;background:rgba(0,164,220,.22);border-color:#00a4dc;}',
+            '.jd-ss-epbox{display:none;margin-left:1.2em;}',
+            '.jd-ss-epbox.jd-open{display:block;}',
+            '.jd-ss-copies{display:none;margin:-.2em 0 .8em 2em;}',
+            '.jd-ss-copies.jd-open{display:block;}',
+            '.jd-ss-copy{padding:.5em .9em;font-size:.92em;}',
             '.jd-ss-group{display:-webkit-flex;display:flex;margin:1.2em 0 .6em;padding:.7em;border-radius:.4em;background:rgba(255,255,255,.04);border-left:.35em solid #78909c;}',
             '.jd-ss-poster{-webkit-flex:0 0 6em;flex:0 0 6em;width:6em;height:9em;border-radius:.3em;overflow:hidden;margin-right:1em;}',
             '.jd-ss-poster img{display:block;width:100%;height:100%;object-fit:cover;}',
@@ -980,10 +1117,10 @@
     function ssSearch(query) {
         var seq = ++ss.seq;
         ss.armed = null;
-        if (ss.cache[query.toLowerCase()] && Date.now() - ss.cache[query.toLowerCase()].at < 5 * 60000) {
+        if (ss.cache[ssKey(query)] && Date.now() - ss.cache[ssKey(query)].at < 5 * 60000) {
             ss.loading = false;
             ss.err = null;
-            ss.results = ss.cache[query.toLowerCase()].results;
+            ss.results = ss.cache[ssKey(query)].results;
             ssRender();
             return;
         }
@@ -991,14 +1128,14 @@
         ss.err = null;
         ss.results = [];
         ssRender();
-        api('GET', 'JellyDay/Search?q=' + encodeURIComponent(query), null, function (err, data) {
+        api('GET', 'JellyDay/Search?q=' + encodeURIComponent(query) + resParam(state.res), null, function (err, data) {
             if (seq !== ss.seq) { return; } // the user typed something else meanwhile
             ss.loading = false;
             ss.err = err;
             ss.results = err ? [] : (data && data.results) || [];
             if (!err) {
-                ss.cache[query.toLowerCase()] = { at: Date.now(), results: ss.results };
-                ss.cacheKeys.push(query.toLowerCase());
+                ss.cache[ssKey(query)] = { at: Date.now(), results: ss.results };
+                ss.cacheKeys.push(ssKey(query));
                 if (ss.cacheKeys.length > 20) { delete ss.cache[ss.cacheKeys.shift()]; }
             }
             ssRender();
@@ -1010,34 +1147,24 @@
         // Keep the remote's place if the section is redrawn while a row has focus.
         var focusedRow = ss.el.contains(document.activeElement) ? document.activeElement.getAttribute('data-ss') : null;
         var html = '<h2 class="sectionTitle sectionTitle-cards padded-left padded-right">Torrents' +
-            '<span class="jd-ss-hint">from TorrentDay</span></h2><div class="padded-left padded-right">';
+            '<span class="jd-ss-hint">from TorrentDay' + (state.res ? ' · ' + esc(state.res) + ' only' : '') + '</span></h2><div class="padded-left padded-right">';
         if (ss.loading) {
             html += '<div class="jd-ss-msg">Searching TorrentDay for “' + esc(ss.q) + '”…</div>';
         } else if (ss.err) {
             html += '<div class="jd-ss-msg jd-err">' + esc(ss.err) + '</div>';
         } else if (!ss.results.length) {
-            html += '<div class="jd-ss-msg">No torrents found for “' + esc(ss.q) + '”.</div>';
+            html += '<div class="jd-ss-msg">No ' + (state.res ? esc(state.res) + ' ' : '') + 'torrents found for “' + esc(ss.q) + '”.</div>';
         } else {
             html += '<div class="jd-ss-msg">Press OK (or click) twice on a torrent to send it to the seedbox.</div><div class="jd-ss-list">';
-            for (var i = 0; i < ss.results.length && i < SS_LIMIT; i++) {
-                var r = ss.results[i];
-                var tags = '';
-                for (var t = 0; t < (r.tags || []).length; t++) {
-                    tags += '<span class="jd-ss-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
-                }
-                html += headersBefore(r, ss.results[i - 1], 'jd-ss');
-                html += '<button type="button" class="jd-ss-row" data-ss="' + i + '" style="border-left-color:' + kindColor(r.kind) + '">' +
-                    episodeFields(r, 'jd-ss') +
-                    '<div class="jd-ss-name">' + esc(r.name) + '</div>' +
-                    '<div class="jd-ss-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders · ' + age(r.added) + '</div>' +
-                    (tags ? '<div>' + tags + '</div>' : '') +
-                    (r.warning ? '<div class="jd-ss-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
-                    '<div class="jd-ss-act"></div>' +
-                    '</button>';
-            }
+            html += listHtml(ss.results, SS_LIMIT, 'jd-ss', function (r, i) {
+                var n = (r.copies || []).length;
+                return '<div class="jd-ss-line">' + ssRow(r, 'data-ss="' + i + '"', false) +
+                    (n ? '<button type="button" class="jd-ss-copiesbtn" data-ss-copies="' + i + '" aria-expanded="false">' + moreLabel(n, false) + '</button>' : '') +
+                    '</div>' + (n ? '<div class="jd-ss-copies" data-ss-box="' + i + '"></div>' : '');
+            });
             html += '</div>';
             html += '<button type="button" class="jd-ss-more" data-ss-more="1">' +
-                (ss.results.length > SS_LIMIT ? 'Show all ' + ss.results.length + ' torrents' : 'Open in Jelly Day') + '</button>';
+                (ss.results.length > SS_LIMIT ? 'Show all ' + ss.results.length + ' listings' : 'Open in Jelly Day') + '</button>';
         }
         html += '</div>';
         ss.el.innerHTML = html;
@@ -1046,6 +1173,44 @@
             var again = ss.el.querySelector('[data-ss="' + focusedRow + '"]') || ss.el.querySelector('.jd-ss-row, .jd-ss-more');
             if (again) { try { again.focus(); } catch (e) { /* ignore */ } }
         }
+    }
+
+    function ssKey(query) {
+        return state.res + '|' + query.toLowerCase();
+    }
+
+    function ssRow(r, attrs, isCopy) {
+        var tags = '';
+        for (var t = 0; t < (r.tags || []).length; t++) {
+            tags += '<span class="jd-ss-tag' + (r.tags[t] === 'FREELEECH' ? ' jd-fl' : '') + '">' + esc(r.tags[t]) + '</span>';
+        }
+        return '<button type="button" class="jd-ss-row' + (isCopy ? ' jd-ss-copy' : '') + '" ' + attrs + ' style="border-left-color:' + kindColor(r.kind) + '">' +
+            (isCopy ? '' : episodeFields(r, 'jd-ss')) +
+            '<div class="jd-ss-name">' + esc(r.name) + '</div>' +
+            '<div class="jd-ss-meta">' + esc(r.category) + ' · ' + humanSize(r.size) + ' · ' + r.seeders + ' seeders · ' + age(r.added) + '</div>' +
+            (tags ? '<div>' + tags + '</div>' : '') +
+            (r.warning ? '<div class="jd-ss-warn">⚠ ' + esc(r.warning) + '</div>' : '') +
+            '<div class="jd-ss-act"></div>' +
+            '</button>';
+    }
+
+    function ssToggleCopies(btn) {
+        var i = parseInt(btn.getAttribute('data-ss-copies'), 10);
+        var r = ss.results[i];
+        var box = ss.el.querySelector('[data-ss-box="' + i + '"]');
+        if (!r || !box) { return; }
+        var open = !/(^| )jd-open( |$)/.test(box.className);
+        if (open && !box.firstChild) {
+            var html = '';
+            for (var c = 0; c < r.copies.length; c++) {
+                html += ssRow(r.copies[c], 'data-ss="' + i + '" data-ssc="' + c + '"', true);
+            }
+            box.innerHTML = html;
+        }
+        (open ? addClass : removeClass)(box, 'jd-open');
+        btn.innerHTML = moreLabel(r.copies.length, open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!open && ss.armed && box.contains(ss.armed)) { ssDisarm(); }
     }
 
     function ssDisarm() {
@@ -1058,7 +1223,7 @@
 
     function ssClick(e) {
         var el = e.target;
-        while (el && el !== ss.el && !(el.getAttribute && (el.hasAttribute('data-ss') || el.hasAttribute('data-ss-more')))) {
+        while (el && el !== ss.el && !(el.getAttribute && (el.hasAttribute('data-ss') || el.hasAttribute('data-ss-more') || el.hasAttribute('data-ss-copies') || el.hasAttribute('data-eps')))) {
             el = el.parentNode;
         }
         if (!el || el === ss.el) { return; }
@@ -1074,7 +1239,17 @@
             open();
             return;
         }
+        if (el.hasAttribute('data-ss-copies')) {
+            ssToggleCopies(el);
+            return;
+        }
+        if (el.hasAttribute('data-eps')) {
+            toggleEpisodes(el, ss.el);
+            if (ss.armed && !(ss.armed.offsetWidth || ss.armed.offsetHeight)) { ssDisarm(); }
+            return;
+        }
         var r = ss.results[parseInt(el.getAttribute('data-ss'), 10)];
+        if (r && el.hasAttribute('data-ssc')) { r = (r.copies || [])[parseInt(el.getAttribute('data-ssc'), 10)]; }
         if (!r || el.className.indexOf('jd-sending') >= 0 || el.className.indexOf('jd-sent') >= 0) {
             return;
         }

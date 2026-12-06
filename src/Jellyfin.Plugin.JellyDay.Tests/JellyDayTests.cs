@@ -258,6 +258,32 @@ public class JellyDayTests
     }
 
     [Fact]
+    public void Identical_listings_collapse_into_one_with_copies()
+    {
+        Ranked R(int id, string name, string kind, int seeders) =>
+            new(new Torrent(id, name, "14", "TV", kind, 1, seeders, 0, 0, 1, DateTimeOffset.UnixEpoch, false, null, kind == "tv" ? 1396 : 603), 0, Ranking.ResolutionOf(name), [], null);
+        var ranked = new List<Ranked>
+        {
+            R(1, "Breaking.Bad.S05E01.1080p.BluRay.x264-AAA", "tv", 10),
+            R(2, "Breaking.Bad.S05E01.1080p.WEB-DL.x264-BBB", "tv", 50),
+            R(3, "Breaking.Bad.S05E01.720p.HDTV-CCC", "tv", 5),
+            R(4, "Breaking Bad S05E02 1080p", "tv", 5),
+            R(5, "The.Matrix.1999.1080p.BluRay-AAA", "movie", 9),
+            R(6, "The Matrix 1999 1080p WEB", "movie", 30),
+            R(7, "Breaking.Bad.S05E01.1080p.AMZN.WEB-DL-DDD", "tv", 70),
+            R(8, "The.Matrix.1999.2160p.UHD", "movie", 3),
+        };
+        var unique = ResultOrder.Unique(ranked, 25);
+        Assert.Equal([1, 3, 4, 5, 8], unique.Select(p => p.Result.Torrent.Id));
+        Assert.Equal([7, 2], unique[0].Copies.Select(p => p.Result.Torrent.Id)); // most seeders first
+        Assert.Equal([6], unique[3].Copies.Select(p => p.Result.Torrent.Id));
+        Assert.Empty(unique[1].Copies);
+
+        // The limit counts unique listings, best first.
+        Assert.Equal([1, 3], ResultOrder.Unique(ranked, 2).Select(p => p.Result.Torrent.Id));
+    }
+
+    [Fact]
     public void Posters_are_requested_small()
     {
         Assert.Equal("https://image.tmdb.org/t/p/w342/abc.jpg", MetadataLookup.SmallPoster("https://image.tmdb.org/t/p/original/abc.jpg"));

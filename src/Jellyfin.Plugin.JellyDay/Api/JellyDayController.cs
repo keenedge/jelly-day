@@ -51,10 +51,11 @@ public class JellyDayController : ControllerBase
     /// <param name="q">Search text.</param>
     /// <param name="free">Freeleech only.</param>
     /// <param name="type">movies, tv, or empty for everything.</param>
+    /// <param name="res">Only this resolution (1080p, 2160p, ...), or empty for every quality.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>Ranked results.</returns>
     [HttpGet("Search")]
-    public async Task<ActionResult<SearchResultDto>> Search([FromQuery, Required] string q, [FromQuery] bool free = false, [FromQuery] string? type = null, CancellationToken ct = default)
+    public async Task<ActionResult<SearchResultDto>> Search([FromQuery, Required] string q, [FromQuery] bool free = false, [FromQuery] string? type = null, [FromQuery] string? res = null, CancellationToken ct = default)
     {
         if (!IsAllowed())
         {
@@ -69,7 +70,13 @@ public class JellyDayController : ControllerBase
         try
         {
             var ranked = await _service.SearchAsync(q.Trim(), free, type, ct).ConfigureAwait(false);
-            return new SearchResultDto(ResultOrder.Arrange(ranked).Select(ResultDto.From).ToList());
+            var total = ranked.Count;
+            if (!string.IsNullOrWhiteSpace(res))
+            {
+                ranked = ranked.Where(r => string.Equals(r.Resolution, res.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
+            return new SearchResultDto(ResultOrder.Unique(ranked, _service.MaxResults).Select(ResultDto.From).ToList(), ranked.Count, total);
         }
         catch (TorrentDayException ex)
         {
@@ -237,8 +244,10 @@ public class JellyDayController : ControllerBase
 public record StatusDto(bool Allowed, bool CanSearch, bool CanSend, bool IsAdmin, bool ShowButton, bool ShowInSearch, bool Diagnostics, string Version);
 
 /// <summary>Search results.</summary>
-/// <param name="Results">Best first.</param>
-public record SearchResultDto(IReadOnlyList<ResultDto> Results);
+/// <param name="Results">Unique listings, grouped by show or film.</param>
+/// <param name="Total">How many torrents matched the quality filter, counting every copy.</param>
+/// <param name="AllQualities">How many torrents matched before the quality filter.</param>
+public record SearchResultDto(IReadOnlyList<ResultDto> Results, int Total, int AllQualities);
 
 /// <summary>One ranked result, as shown to users.</summary>
 /// <param name="Id">Torrent id.</param>
@@ -260,6 +269,7 @@ public record SearchResultDto(IReadOnlyList<ResultDto> Results);
 /// <param name="SeasonEnd">TV only: last season of a multi-season pack.</param>
 /// <param name="Episode">TV only: episode.</param>
 /// <param name="EpisodeEnd">TV only: last episode of a multi-episode release.</param>
+/// <param name="Copies">Other torrents of the same title, quality, season and episode, most seeders first.</param>
 public record ResultDto(
     int Id,
     string Name,
@@ -279,7 +289,8 @@ public record ResultDto(
     int? Season,
     int? SeasonEnd,
     int? Episode,
-    int? EpisodeEnd)
+    int? EpisodeEnd,
+    IReadOnlyList<ResultDto> Copies)
 {
     /// <summary>Maps a ranked result.</summary>
     /// <param name="r">Ranked result.</param>
@@ -296,7 +307,7 @@ public record ResultDto(
         return new(
             r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
             r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning,
-            p.Title, p.Group, e?.Pack, e?.Season, e?.SeasonEnd, e?.Episode, e?.EpisodeEnd);
+            p.Title, p.Group, e?.Pack, e?.Season, e?.SeasonEnd, e?.Episode, e?.EpisodeEnd, p.Copies.Select(From).ToList());
     }
 }
 

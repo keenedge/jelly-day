@@ -21,7 +21,17 @@ public sealed record EpisodeInfo(int? Season, int? SeasonEnd, int? Episode, int?
 /// <param name="Title">Series or movie name.</param>
 /// <param name="Group">Grouping key: the TMDb id when known, else the title.</param>
 /// <param name="Episode">Season/episode info (TV only).</param>
-public sealed record Placed(Ranked Result, string Title, string Group, EpisodeInfo? Episode);
+public sealed record Placed(Ranked Result, string Title, string Group, EpisodeInfo? Episode)
+{
+    /// <summary>Gets the copies of the same release (same title, quality, season and episode), most seeders first.</summary>
+    public IReadOnlyList<Placed> Copies { get; init; } = [];
+
+    /// <summary>Gets what makes a listing unique: title, quality (resolution), season and episode.</summary>
+    public string UniqueKey =>
+        Group.StartsWith("item:", StringComparison.Ordinal)
+            ? "item:" + Naming.TitleKey(Result.Torrent.Name) + "|" + Result.Resolution
+            : string.Join('|', Group, Result.Resolution ?? "?", Episode?.Pack, Episode?.Season, Episode?.SeasonEnd, Episode?.Episode, Episode?.EpisodeEnd);
+}
 
 /// <summary>Orders search results for display.</summary>
 public static class ResultOrder
@@ -50,6 +60,38 @@ public static class ResultOrder
             .ThenBy(x => x.p.Episode?.Episode ?? -1)
             .ThenBy(x => x.rank)
             .Select(x => x.p)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Keeps one listing per title, quality, season and episode (the best-ranked copy, with the others in
+    /// <see cref="Placed.Copies"/>), keeps the best <paramref name="limit"/> listings, and arranges them.
+    /// </summary>
+    /// <param name="ranked">Results, best first.</param>
+    /// <param name="limit">How many listings to keep.</param>
+    /// <returns>Unique listings, arranged as by <see cref="Arrange"/>.</returns>
+    public static List<Placed> Unique(IReadOnlyList<Ranked> ranked, int limit)
+    {
+        var byKey = new Dictionary<string, List<Placed>>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (var p in ranked.Select(Place))
+        {
+            var key = p.UniqueKey;
+            if (!byKey.TryGetValue(key, out var list))
+            {
+                byKey[key] = list = [];
+                order.Add(key);
+            }
+
+            list.Add(p);
+        }
+
+        var kept = order.Take(Math.Max(1, limit)).Select(k => byKey[k]).ToList();
+        var copies = kept.ToDictionary(
+            l => l[0].Result.Torrent.Id,
+            l => (IReadOnlyList<Placed>)l.Skip(1).OrderByDescending(c => c.Result.Torrent.Seeders).ToList());
+        return Arrange(kept.Select(l => l[0].Result).ToList())
+            .Select(p => p with { Copies = copies[p.Result.Torrent.Id] })
             .ToList();
     }
 
