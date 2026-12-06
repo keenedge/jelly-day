@@ -58,7 +58,8 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RtLabel">Label</label>
                         <input id="RtLabel" name="RtLabel" type="text" is="emby-input" />
-                        <div class="fieldDescription">Shown as the label in ruTorrent.</div>
+                        <div class="fieldDescription">Shown as the label in ruTorrent. If you change it, saving moves torrents that have the old label to the new one, so they stay on the Downloads tab.</div>
+                        <div id="RtLabelResult" class="fieldDescription"></div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="RtDirMovies">Movies folder</label>
@@ -137,12 +138,14 @@
                 var nums = ['MinSeeders', 'MaxResults'];
                 var bools = ['MovieFolderYear', 'InjectWebButton', 'ShowDiagnostics'];
                 var page = document.querySelector('#JellyDayConfigPage');
+                var savedLabel = null;
 
                 page.addEventListener('pageshow', function () {
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         text.concat(nums).forEach(function (k) { page.querySelector('#' + k).value = config[k] == null ? '' : config[k]; });
                         bools.forEach(function (k) { page.querySelector('#' + k).checked = !!config[k]; });
+                        savedLabel = config.RtLabel || '';
                         Dashboard.hideLoadingMsg();
                     });
                 });
@@ -154,12 +157,33 @@
                         text.forEach(function (k) { config[k] = page.querySelector('#' + k).value.trim(); });
                         nums.forEach(function (k) { config[k] = parseInt(page.querySelector('#' + k).value, 10) || 0; });
                         bools.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
+                        var oldLabel = savedLabel;
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
+                            savedLabel = config.RtLabel;
+                            if (oldLabel && config.RtLabel && oldLabel.toLowerCase() !== config.RtLabel.toLowerCase()) {
+                                moveLabel(oldLabel, config.RtLabel);
+                            }
                         });
                     });
                     return false;
                 });
+
+                // The Downloads tab shows torrents with the current label, so move the ones sent earlier.
+                function moveLabel(from, to) {
+                    var out = page.querySelector('#RtLabelResult');
+                    out.textContent = 'Moving torrents from "' + from + '" to "' + to + '"...';
+                    ApiClient.fetch({
+                        url: ApiClient.getUrl('JellyDay/Relabel'), type: 'POST', dataType: 'json',
+                        data: JSON.stringify({ From: from }), contentType: 'application/json'
+                    }).then(function (r) {
+                        var n = r.Moved != null ? r.Moved : r.moved;
+                        out.textContent = 'Moved ' + n + ' torrent' + (n === 1 ? '' : 's') + ' from "' + from + '" to "' + to + '".';
+                    }, function (err) {
+                        out.textContent = 'Could not move torrents to the new label (' + (err && err.status ? 'HTTP ' + err.status : 'no answer') +
+                            '). They keep "' + from + '" and won\'t show on the Downloads tab until relabelled.';
+                    });
+                }
 
                 page.querySelector('#jdTest').addEventListener('click', function () {
                     var out = page.querySelector('#jdTestResult');

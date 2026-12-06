@@ -250,6 +250,30 @@ public class RTorrentClient
         return rows;
     }
 
+    /// <summary>Moves every torrent with one label to another (ruTorrent's label is d.custom1).</summary>
+    /// <param name="from">Current label.</param>
+    /// <param name="to">New label.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>How many torrents were moved.</returns>
+    public async Task<int> RelabelAsync(string from, string to, CancellationToken ct)
+    {
+        var result = await CallAsync("d.multicall2", [Str(string.Empty), Str("main"), Str("d.hash="), Str("d.custom1=")], ct).ConfigureAwait(false);
+        var moved = 0;
+        foreach (var row in Values(result))
+        {
+            var v = Values(row).Select(x => x?.Value ?? string.Empty).ToList();
+            if (v.Count < 2 || !string.Equals(Uri.UnescapeDataString(v[1]), from, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            await CallAsync("d.custom1.set", [Str(v[0]), Str(to)], ct).ConfigureAwait(false);
+            moved++;
+        }
+
+        return moved;
+    }
+
     private static long Long(string s) => long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
 
     // The typed child of an XML-RPC <value>: <array> -> each <data>/<value>, or the scalar itself.
