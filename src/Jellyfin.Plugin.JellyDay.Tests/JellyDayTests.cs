@@ -187,6 +187,15 @@ public class JellyDayTests
     }
 
     [Fact]
+    public void Search_results_with_php_style_escapes_still_parse()
+    {
+        // As TorrentDay sends it: \' for an apostrophe, next to valid escapes that must survive.
+        var json = "[{\"t\":1,\"c\":\"7\",\"name\":\"Breaking.Bad.Walt\\'s.Story \\\"Cut\\\" C:\\\\x\\\\'y \\u00e9\"}]";
+        var results = TorrentDayClient.ParseResults(Encoding.UTF8.GetBytes(json));
+        Assert.Equal("Breaking.Bad.Walt's.Story \"Cut\" C:\\x\\'y \u00e9", Assert.Single(results).Name);
+    }
+
+    [Fact]
     public void Search_results_with_bad_bytes_or_control_characters_still_parse()
     {
         var json = "[{\"t\":1,\"c\":\"7\",\"name\":\"Breaking.Bad.S01\tCOMPLETE\",\"size\":10,\"seeders\":5},"
