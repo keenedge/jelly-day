@@ -15,6 +15,8 @@
     }
     window.__tor2jelly = true;
 
+    var SCRIPT_BUILD = '1.1.3';
+    var statusAt = 0;
     var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, ESC: 27, BACKSPACE: 8, WEBOS_BACK: 461, TIZEN_BACK: 10009, BROWSER_BACK: 166 };
     var ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 20h14v-2H5v2zm7-3l6-6h-4V3h-4v8H6l6 6z"/></svg>';
 
@@ -290,11 +292,17 @@
             removeButtons();
             return;
         }
-        if (token === statusToken) {
+        // Re-check now and then so admin setting changes reach TVs that never reload the page.
+        if (token === statusToken && Date.now() - statusAt < 60000) {
             return;
         }
+        var recheck = token === statusToken;
         statusToken = token;
+        statusAt = Date.now();
         api('GET', 'Tor2Jelly/Status', null, function (err, data) {
+            if (err && recheck) {
+                return; // keep what we had; a blip shouldn't remove the button
+            }
             status = err ? null : data;
             if (!status || !status.allowed || !status.showButton) {
                 removeButtons();
@@ -719,10 +727,69 @@
         return;
     }
 
+    // ---------- diagnostics (admin setting, for troubleshooting TV apps) ----------
+
+    var diagKeys = [];
+    var diagEl = null;
+
+    function describe(el) {
+        if (!el || el === document.body) { return el ? 'body' : 'none'; }
+        var c = (el.className && el.className.toString ? el.className.toString() : '').replace(/\s+/g, '.');
+        return el.tagName.toLowerCase() + (c ? '.' + c.slice(0, 60) : '');
+    }
+
+    function rectOf(el) {
+        if (!el) { return '-'; }
+        var r = el.getBoundingClientRect();
+        return Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+    }
+
+    function updateDiagnostics() {
+        if (standalone || !status || !status.diagnostics) {
+            if (diagEl && diagEl.parentNode) { diagEl.parentNode.removeChild(diagEl); }
+            diagEl = null;
+            return;
+        }
+        if (!diagEl || !diagEl.parentNode) {
+            diagEl = document.createElement('pre');
+            diagEl.id = 't2j-diag';
+            diagEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:100000;margin:0;padding:8px 10px;max-width:70%;' +
+                'background:rgba(0,0,0,.85);color:#9f9;font:14px/1.35 monospace;white-space:pre-wrap;pointer-events:none;border-radius:6px;';
+            document.body.appendChild(diagEl);
+        }
+        var btn = document.querySelector('.t2j-headerbtn');
+        var search = document.querySelector('.headerSearchButton');
+        var user = document.querySelector('.headerUserButton');
+        var lines = [
+            'Jelly Day diag  server ' + status.version + '  script ' + SCRIPT_BUILD,
+            'UA: ' + navigator.userAgent,
+            'html: ' + document.documentElement.className + '  font ' + getComputedStyle(document.documentElement).fontSize +
+                '  view ' + window.innerWidth + 'x' + window.innerHeight,
+            'button: ' + (btn ? describe(btn) + '  ' + rectOf(btn) + '  inner ' + btn.innerHTML.slice(0, 50) : 'none') +
+                (document.querySelector('.t2j-fab') ? '  (fab)' : ''),
+            'search: ' + rectOf(search) + '   user: ' + rectOf(user),
+            'focus: ' + describe(document.activeElement),
+            'keys: ' + diagKeys.join('  ')
+        ];
+        diagEl.textContent = lines.join('\n');
+    }
+
+    window.addEventListener('keydown', function (e) {
+        if (!status || !status.diagnostics) { return; }
+        var before = describe(document.activeElement).slice(0, 30);
+        var k = e.keyCode || e.which;
+        setTimeout(function () {
+            diagKeys.push(k + (e.key ? '/' + e.key : '') + ' ' + before + ' -> ' + describe(document.activeElement).slice(0, 30));
+            if (diagKeys.length > 4) { diagKeys.shift(); }
+            updateDiagnostics();
+        }, 150);
+    }, true);
+
     addStyles();
     setInterval(function () {
         refreshStatus();
         ensureButton();
+        updateDiagnostics();
     }, 1500);
     refreshStatus();
 })();

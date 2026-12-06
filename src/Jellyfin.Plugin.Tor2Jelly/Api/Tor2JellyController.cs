@@ -41,7 +41,7 @@ public class Tor2JellyController : ControllerBase
     [HttpGet("Status")]
     public ActionResult<StatusDto> GetStatus()
     {
-        return new StatusDto(IsAllowed(), _service.CanSearch, _service.CanSend, IsAdmin(), _service.Config.InjectWebButton);
+        return new StatusDto(IsAllowed(), _service.CanSearch, _service.CanSend, IsAdmin(), _service.Config.InjectWebButton, _service.Config.ShowDiagnostics, Plugin.Instance?.Version.ToString() ?? string.Empty);
     }
 
     /// <summary>Searches TorrentDay and ranks the results.</summary>
@@ -192,7 +192,9 @@ public class Tor2JellyController : ControllerBase
 /// <param name="CanSend">Whether rtorrent is configured.</param>
 /// <param name="IsAdmin">Whether this user is an admin.</param>
 /// <param name="ShowButton">Whether the admin wants the button shown.</param>
-public record StatusDto(bool Allowed, bool CanSearch, bool CanSend, bool IsAdmin, bool ShowButton);
+/// <param name="Diagnostics">Whether the admin turned on the on-screen diagnostics panel.</param>
+/// <param name="Version">The installed plugin version.</param>
+public record StatusDto(bool Allowed, bool CanSearch, bool CanSend, bool IsAdmin, bool ShowButton, bool Diagnostics, string Version);
 
 /// <summary>Search results.</summary>
 /// <param name="Results">Best first.</param>
