@@ -165,6 +165,43 @@ public class JellyDayTests
     }
 
     [Fact]
+    public async Task Gzipped_search_results_without_a_header_are_unpacked()
+    {
+        byte[] Gzip(string text)
+        {
+            using var ms = new System.IO.MemoryStream();
+            using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal))
+            {
+                gz.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            return ms.ToArray();
+        }
+
+        var packed = Gzip("[{\"t\":5,\"c\":\"7\",\"name\":\"Breaking.Bad.S05\",\"size\":10,\"seeders\":9}]");
+        var fake = new FakeHttp().Route("t.json", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(packed) });
+        var cfg = new PluginConfiguration { TdBaseUrl = "https://td.example/", TdCookie = "c" };
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
+        var ranked = await svc.SearchAsync("breaking bad", false, null, CancellationToken.None);
+        Assert.Equal("Breaking.Bad.S05", Assert.Single(ranked).Torrent.Name);
+    }
+
+    [Fact]
+    public void Search_results_with_bad_bytes_or_control_characters_still_parse()
+    {
+        var json = "[{\"t\":1,\"c\":\"7\",\"name\":\"Breaking.Bad.S01\tCOMPLETE\",\"size\":10,\"seeders\":5},"
+            + "{\"t\":2,\"c\":\"7\",\"name\":\"Breaking.Bad.S02 \u0001X\",\"size\":10,\"seeders\":3}]";
+        var bytes = Encoding.UTF8.GetBytes(json).ToList();
+        bytes.InsertRange(json.IndexOf("S02", StringComparison.Ordinal), new byte[] { 0xE9, 0x20 }); // a stray Latin-1 byte
+        var results = TorrentDayClient.ParseResults(bytes.ToArray());
+        Assert.Equal([1, 2], results.Select(r => r.Id));
+        Assert.Equal("Breaking.Bad.S01 COMPLETE", results[0].Name);
+
+        var html = Assert.Throws<TorrentDayException>(() => TorrentDayClient.ParseResults(Encoding.UTF8.GetBytes("<!DOCTYPE html><title>Just a moment...</title>")));
+        Assert.Contains("Just a moment", html.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Info_hash_matches_python_version()
     {
         // Value from the Python service's info_hash() for the same bytes.
