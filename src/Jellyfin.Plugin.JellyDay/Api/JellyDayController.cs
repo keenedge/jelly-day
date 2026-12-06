@@ -47,11 +47,12 @@ public class JellyDayController : ControllerBase
     /// <summary>Searches TorrentDay and ranks the results.</summary>
     /// <param name="q">Search text.</param>
     /// <param name="free">Freeleech only.</param>
+    /// <param name="limit">Return only the best this many (the total is still reported).</param>
     /// <param name="type">movies, tv, or empty for everything.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>Ranked results.</returns>
     [HttpGet("Search")]
-    public async Task<ActionResult<SearchResultDto>> Search([FromQuery, Required] string q, [FromQuery] bool free = false, [FromQuery] string? type = null, CancellationToken ct = default)
+    public async Task<ActionResult<SearchResultDto>> Search([FromQuery, Required] string q, [FromQuery] bool free = false, [FromQuery] string? type = null, [FromQuery] int? limit = null, CancellationToken ct = default)
     {
         if (!IsAllowed())
         {
@@ -66,7 +67,8 @@ public class JellyDayController : ControllerBase
         try
         {
             var ranked = await _service.SearchAsync(q.Trim(), free, type, ct).ConfigureAwait(false);
-            return new SearchResultDto(ranked.Select(ResultDto.From).ToList());
+            var shown = limit is > 0 ? ranked.Take(limit.Value) : ranked;
+            return new SearchResultDto(shown.Select(ResultDto.From).ToList(), ranked.Count);
         }
         catch (TorrentDayException ex)
         {
@@ -219,7 +221,8 @@ public record StatusDto(bool Allowed, bool CanSearch, bool CanSend, bool IsAdmin
 
 /// <summary>Search results.</summary>
 /// <param name="Results">Best first.</param>
-public record SearchResultDto(IReadOnlyList<ResultDto> Results);
+/// <param name="Total">How many results there were before any limit.</param>
+public record SearchResultDto(IReadOnlyList<ResultDto> Results, int Total);
 
 /// <summary>One ranked result, as shown to users.</summary>
 /// <param name="Id">Torrent id.</param>

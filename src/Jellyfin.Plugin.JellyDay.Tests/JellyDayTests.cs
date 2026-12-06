@@ -152,6 +152,19 @@ public class JellyDayTests
     }
 
     [Fact]
+    public async Task Repeating_a_search_soon_reuses_torrentdays_answer()
+    {
+        var fake = new FakeHttp().Route("t.json", Json(Rows));
+        var cfg = new PluginConfiguration { TdBaseUrl = "https://td.example/", TdCookie = "c" };
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
+        await svc.SearchAsync("Breaking Bad", false, null, CancellationToken.None);
+        await svc.SearchAsync("breaking bad", false, null, CancellationToken.None);
+        Assert.Single(fake.Requests);
+        await svc.SearchAsync("breaking bad", true, null, CancellationToken.None); // different filters: a new request
+        Assert.Equal(2, fake.Requests.Count);
+    }
+
+    [Fact]
     public async Task Movies_and_tv_filters_use_those_categories()
     {
         var fake = new FakeHttp().Route("t.json", Json([]));

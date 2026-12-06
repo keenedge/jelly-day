@@ -707,7 +707,7 @@
     // after Jellyfin's own Movies/Shows/... sections. React owns those, so the section is kept as the page's
     // last child instead of being put inside them.
 
-    var SS_LIMIT = 10;
+    var SS_LIMIT = 15;
     var SS_DELAY = 700;
     var ss = { q: '', results: [], err: null, loading: false, seq: 0, el: null, page: null, observer: null, armed: null, timer: null, cache: {}, cacheKeys: [] };
 
@@ -822,6 +822,7 @@
             ss.loading = false;
             ss.err = null;
             ss.results = ss.cache[query.toLowerCase()].results;
+            ss.total = ss.cache[query.toLowerCase()].total;
             ssRender();
             return;
         }
@@ -829,13 +830,14 @@
         ss.err = null;
         ss.results = [];
         ssRender();
-        api('GET', 'JellyDay/Search?q=' + encodeURIComponent(query), null, function (err, data) {
+        api('GET', 'JellyDay/Search?q=' + encodeURIComponent(query) + '&limit=' + SS_LIMIT, null, function (err, data) {
             if (seq !== ss.seq) { return; } // the user typed something else meanwhile
             ss.loading = false;
             ss.err = err;
             ss.results = err ? [] : (data && data.results) || [];
+            ss.total = err ? 0 : (data && data.total) || ss.results.length;
             if (!err) {
-                ss.cache[query.toLowerCase()] = { at: Date.now(), results: ss.results };
+                ss.cache[query.toLowerCase()] = { at: Date.now(), results: ss.results, total: ss.total };
                 ss.cacheKeys.push(query.toLowerCase());
                 if (ss.cacheKeys.length > 20) { delete ss.cache[ss.cacheKeys.shift()]; }
             }
@@ -873,7 +875,7 @@
             }
             html += '</div>';
             html += '<button type="button" class="jd-ss-more" data-ss-more="1">' +
-                (ss.results.length > SS_LIMIT ? 'Show all ' + ss.results.length + ' torrents' : 'Open in Jelly Day') + '</button>';
+                (ss.total > ss.results.length ? 'Show all ' + ss.total + ' torrents' : 'Open in Jelly Day') + '</button>';
         }
         html += '</div>';
         ss.el.innerHTML = html;

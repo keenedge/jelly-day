@@ -12,9 +12,12 @@ namespace Jellyfin.Plugin.JellyDay.Core;
 /// <summary>Glue: search + rank, then grab and send to rtorrent.</summary>
 public class JellyDayService
 {
+    private static readonly TimeSpan RecentLifetime = TimeSpan.FromMinutes(2);
+
     private readonly HttpClient _http;
     private readonly Func<PluginConfiguration> _config;
     private readonly SearchCache _cache;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset At, Task<List<Torrent>> Results)> _recent = new();
 
     /// <summary>Initializes a new instance of the <see cref="JellyDayService"/> class.</summary>
     /// <param name="cache">Recent search results.</param>
@@ -69,7 +72,7 @@ public class JellyDayService
             "tv" => KindCategories("tv"),
             _ => SplitList(cfg.TdCategories),
         };
-        var results = await TorrentDay(cfg).SearchAsync(query, categories, freeleechOnly, ct).ConfigureAwait(false);
+        var results = await RecentSearchAsync(cfg, query, categories, freeleechOnly).ConfigureAwait(false);
         _cache.Remember(results);
         return Ranking.Rank(results, SplitList(cfg.PreferResolutions), cfg.MinSeeders, cfg.MaxResults);
     }
@@ -147,6 +150,29 @@ public class JellyDayService
     /// <param name="ct">Cancellation.</param>
     /// <returns>rtorrent's version.</returns>
     public Task<string> PingRTorrentAsync(CancellationToken ct) => RTorrent(Config).PingAsync(ct);
+
+    // The same search within two minutes (Jellyfin's search page and the Jelly Day screen, retyping, the TV
+    // re-rendering) reuses TorrentDay's answer, and identical searches running at once share one request.
+    private async Task<List<Torrent>> RecentSearchAsync(PluginConfiguration cfg, string query, List<string> categories, bool freeleechOnly)
+    {
+        var key = string.Join('|', query.ToLowerInvariant(), string.Join(',', categories), freeleechOnly, cfg.TdBaseUrl, cfg.TdCookie.GetHashCode(StringComparison.Ordinal));
+        var now = DateTimeOffset.UtcNow;
+        foreach (var old in _recent.Where(kv => now - kv.Value.At > RecentLifetime).Select(kv => kv.Key).ToList())
+        {
+            _recent.TryRemove(old, out _);
+        }
+
+        var entry = _recent.GetOrAdd(key, _ => (now, TorrentDay(cfg).SearchAsync(query, categories, freeleechOnly, CancellationToken.None)));
+        try
+        {
+            return await entry.Results.ConfigureAwait(false);
+        }
+        catch
+        {
+            _recent.TryRemove(key, out _); // don't keep failures
+            throw;
+        }
+    }
 
     private static string Join(string dir, string name) => dir.TrimEnd('/') + "/" + name;
 
