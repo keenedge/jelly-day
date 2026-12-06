@@ -110,6 +110,12 @@
                             <span>Show the Jelly Day button in the web app and TV app</span>
                         </label>
                     </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowDiagnostics" type="checkbox" is="emby-checkbox" />
+                            <span>Show a diagnostics panel on screen (troubleshooting the TV app)</span>
+                        </label>
+                    </div>
 
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
@@ -129,7 +135,7 @@
                 var text = ['TdCookie', 'TdBaseUrl', 'TdUserAgent', 'TdCategories', 'RtXmlRpcUrl', 'RtUsername', 'RtPassword',
                     'RtLabel', 'RtDirMovies', 'RtDirTv', 'RtDirDefault', 'PreferResolutions', 'AllowedUsers'];
                 var nums = ['MinSeeders', 'MaxResults'];
-                var bools = ['MovieFolderYear', 'InjectWebButton'];
+                var bools = ['MovieFolderYear', 'InjectWebButton', 'ShowDiagnostics'];
                 var page = document.querySelector('#Tor2JellyConfigPage');
 
                 page.addEventListener('pageshow', function () {

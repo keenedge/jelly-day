@@ -67,4 +67,7 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether to add the search button to Jellyfin's web interface.</summary>
     public bool InjectWebButton { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to show a small diagnostics panel in the web and TV app (for troubleshooting).</summary>
+    public bool ShowDiagnostics { get; set; }
 }
