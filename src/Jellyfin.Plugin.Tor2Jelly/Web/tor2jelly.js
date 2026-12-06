@@ -267,8 +267,11 @@
                 btn.className = 't2j-headerbtn t2j-modern';
                 btn.tabIndex = 0;
             } else {
+                // Same markup as Jellyfin's own header buttons (font icon, not our svg), so it is the same
+                // size and lines up with them. The TV's arrow-key navigation skipped the smaller, offset svg.
                 btn.setAttribute('is', 'paper-icon-button-light');
                 btn.className = 't2j-headerbtn headerButton headerButtonRight paper-icon-button-light';
+                btn.innerHTML = '<span class="material-icons file_download" aria-hidden="true"></span>';
             }
             target.el.insertBefore(btn, target.before || target.el.firstChild);
             var fab = document.querySelector('.t2j-fab');
