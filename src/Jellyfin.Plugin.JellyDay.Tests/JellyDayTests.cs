@@ -197,6 +197,35 @@ public class JellyDayTests
     }
 
     [Fact]
+    public async Task Changing_the_label_moves_torrents_with_the_old_label()
+    {
+        var calls = new List<string>();
+        var fake = new FakeHttp().Route("xmlrpc", req =>
+        {
+            var doc = XDocument.Parse(req.Content!.ReadAsStringAsync().Result);
+            var method = doc.Root!.Element("methodName")!.Value;
+            calls.Add(method + " " + string.Join(",", doc.Descendants("value").Select(v => v.Value)));
+            var value = method == "d.multicall2"
+                ? "<array><data>" + string.Concat(new[] { ("A", "old-label"), ("B", "manual"), ("C", "old%2Dlabel"), ("D", "jelly-day") }
+                    .Select(r => $"<value><array><data><value><string>{r.Item1}</string></value><value><string>{r.Item2}</string></value></data></array></value>")) + "</data></array>"
+                : "<i4>0</i4>";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"<?xml version=\"1.0\"?><methodResponse><params><param><value>{value}</value></param></params></methodResponse>"),
+            };
+        });
+        var cfg = new PluginConfiguration { RtXmlRpcUrl = "https://box.example/xmlrpc", RtLabel = "jelly-day" };
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
+
+        Assert.Equal(2, await svc.MoveToCurrentLabelAsync("old-label", CancellationToken.None));
+        Assert.Equal(["d.multicall2 ,main,d.hash=,d.custom1=", "d.custom1.set A,jelly-day", "d.custom1.set C,jelly-day"], calls);
+
+        calls.Clear();
+        Assert.Equal(0, await svc.MoveToCurrentLabelAsync("Jelly-Day", CancellationToken.None)); // same label: nothing to do
+        Assert.Empty(calls);
+    }
+
+    [Fact]
     public async Task RTorrent_fault_is_reported()
     {
         var fake = new FakeHttp().Route("xmlrpc", _ => new HttpResponseMessage(HttpStatusCode.OK)

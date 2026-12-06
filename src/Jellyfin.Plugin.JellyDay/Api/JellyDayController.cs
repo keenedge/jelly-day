@@ -144,6 +144,26 @@ public class JellyDayController : ControllerBase
         }
     }
 
+    /// <summary>After the label setting changes, moves torrents from the old label to the new one. Admins only.</summary>
+    /// <param name="request">The old label.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>How many torrents were moved, or the error.</returns>
+    [HttpPost("Relabel")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<ActionResult<RelabelResultDto>> Relabel([FromBody] RelabelRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            var moved = await _service.MoveToCurrentLabelAsync(request.From ?? string.Empty, ct).ConfigureAwait(false);
+            _logger.LogInformation("Jelly Day moved {Count} torrents from label {From} to {To}", moved, request.From, _service.Config.RtLabel);
+            return new RelabelResultDto(moved, null);
+        }
+        catch (RTorrentException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new RelabelResultDto(0, ex.Message));
+        }
+    }
+
     /// <summary>The script that adds the search button and screen to Jellyfin's web interface. Holds no secrets.</summary>
     /// <returns>JavaScript.</returns>
     [HttpGet("ClientScript")]
@@ -268,6 +288,15 @@ public record GrabRequestDto(int Id);
 /// <param name="Name">Release name.</param>
 /// <param name="Directory">Folder on the seedbox.</param>
 public record GrabResultDto(string Name, string Directory);
+
+/// <summary>Relabel request.</summary>
+/// <param name="From">The label the torrents have now.</param>
+public record RelabelRequest(string? From);
+
+/// <summary>Relabel result.</summary>
+/// <param name="Moved">How many torrents were moved.</param>
+/// <param name="Error">Error, if any.</param>
+public record RelabelResultDto(int Moved, string? Error);
 
 /// <summary>Health result.</summary>
 /// <param name="RTorrent">rtorrent version.</param>

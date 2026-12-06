@@ -127,6 +127,22 @@ public class JellyDayService
         return all.OrderBy(d => d.Complete).ThenByDescending(d => d.StartedAt).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Moves torrents from an earlier label to the label in the current settings.</summary>
+    /// <param name="previousLabel">The label they have now.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>How many were moved.</returns>
+    public Task<int> MoveToCurrentLabelAsync(string previousLabel, CancellationToken ct)
+    {
+        var cfg = Config;
+        var label = string.IsNullOrWhiteSpace(cfg.RtLabel) ? "jelly-day" : cfg.RtLabel;
+        if (string.IsNullOrWhiteSpace(previousLabel) || string.Equals(previousLabel.Trim(), label, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(0);
+        }
+
+        return RTorrent(cfg).RelabelAsync(previousLabel.Trim(), label, ct);
+    }
+
     /// <summary>Checks the rtorrent connection.</summary>
     /// <param name="ct">Cancellation.</param>
     /// <returns>rtorrent's version.</returns>
