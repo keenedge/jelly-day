@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -106,6 +108,7 @@ public class TorrentDayClient
     /// <returns>Unranked results.</returns>
     internal static List<Torrent> ParseResults(byte[] body)
     {
+        body = Gunzip(body);
         JsonDocument doc;
         try
         {
@@ -148,6 +151,33 @@ public class TorrentDayClient
 
             return doc.RootElement.EnumerateArray().Select(Parse).ToList();
         }
+    }
+
+    /// <summary>
+    /// TorrentDay sometimes gzips larger responses without a Content-Encoding header, so HttpClient leaves them
+    /// compressed. Unpack anything that starts with the gzip signature (1f 8b).
+    /// </summary>
+    /// <param name="body">Response body.</param>
+    /// <returns>The body, uncompressed.</returns>
+    internal static byte[] Gunzip(byte[] body)
+    {
+        for (var i = 0; i < 3 && body.Length > 2 && body[0] == 0x1f && body[1] == 0x8b; i++)
+        {
+            try
+            {
+                using var input = new MemoryStream(body);
+                using var gz = new GZipStream(input, CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                gz.CopyTo(output);
+                body = output.ToArray();
+            }
+            catch (InvalidDataException)
+            {
+                break;
+            }
+        }
+
+        return body;
     }
 
     /// <summary>Downloads a .torrent file.</summary>

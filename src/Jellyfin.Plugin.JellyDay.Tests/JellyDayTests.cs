@@ -165,6 +165,28 @@ public class JellyDayTests
     }
 
     [Fact]
+    public async Task Gzipped_search_results_without_a_header_are_unpacked()
+    {
+        byte[] Gzip(string text)
+        {
+            using var ms = new System.IO.MemoryStream();
+            using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal))
+            {
+                gz.Write(Encoding.UTF8.GetBytes(text));
+            }
+
+            return ms.ToArray();
+        }
+
+        var packed = Gzip("[{\"t\":5,\"c\":\"7\",\"name\":\"Breaking.Bad.S05\",\"size\":10,\"seeders\":9}]");
+        var fake = new FakeHttp().Route("t.json", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(packed) });
+        var cfg = new PluginConfiguration { TdBaseUrl = "https://td.example/", TdCookie = "c" };
+        var svc = new JellyDayService(new HttpClient(fake), () => cfg, new SearchCache());
+        var ranked = await svc.SearchAsync("breaking bad", false, null, CancellationToken.None);
+        Assert.Equal("Breaking.Bad.S05", Assert.Single(ranked).Torrent.Name);
+    }
+
+    [Fact]
     public void Search_results_with_bad_bytes_or_control_characters_still_parse()
     {
         var json = "[{\"t\":1,\"c\":\"7\",\"name\":\"Breaking.Bad.S01\tCOMPLETE\",\"size\":10,\"seeders\":5},"
