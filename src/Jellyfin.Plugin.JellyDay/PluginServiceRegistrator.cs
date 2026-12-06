@@ -17,6 +17,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<JellyDayService>();
         serviceCollection.AddSingleton<SearchCache>();
+        serviceCollection.AddSingleton<MetadataLookup>();
 
         // Adds the Jelly Day button to jellyfin-web's index.html (works without any other plugin).
         serviceCollection.AddTransient<IStartupFilter, IndexHtmlStartupFilter>();
