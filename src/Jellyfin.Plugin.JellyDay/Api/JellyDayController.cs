@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Net.Mime;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.JellyDay.Core;
@@ -22,7 +23,7 @@ namespace Jellyfin.Plugin.JellyDay.Api;
 [Route("JellyDay")]
 [Authorize]
 [Produces(MediaTypeNames.Application.Json)]
-public class JellyDayController : ControllerBase
+public partial class JellyDayController : ControllerBase
 {
     private readonly JellyDayService _service;
     private readonly MetadataLookup _metadata;
@@ -48,7 +49,7 @@ public class JellyDayController : ControllerBase
     }
 
     /// <summary>Searches TorrentDay and ranks the results.</summary>
-    /// <param name="q">Search text.</param>
+    /// <param name="q">Search text, or an IMDb id (tt0903747) for one title's torrents.</param>
     /// <param name="free">Freeleech only.</param>
     /// <param name="type">movies, tv, or empty for everything.</param>
     /// <param name="res">Only this resolution (1080p, 2160p, ...), or empty for every quality.</param>
@@ -70,6 +71,12 @@ public class JellyDayController : ControllerBase
         try
         {
             var ranked = await _service.SearchAsync(q.Trim(), free, type, ct).ConfigureAwait(false);
+            if (ImdbId().IsMatch(q.Trim()))
+            {
+                // An IMDb id asks for one title's torrents; drop anything TorrentDay matched loosely.
+                ranked = ranked.Where(r => string.Equals(r.Torrent.Imdb, q.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
             var total = ranked.Count;
             if (!string.IsNullOrWhiteSpace(res))
             {
@@ -230,6 +237,9 @@ public class JellyDayController : ControllerBase
 
     private ObjectResult Problem403() =>
         StatusCode(StatusCodes.Status403Forbidden, new ErrorDto("Your Jellyfin account isn't allowed to use Jelly Day. Ask the server admin."));
+
+    [GeneratedRegex(@"^tt\d{5,10}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ImdbId();
 }
 
 /// <summary>Status for the web interface.</summary>
@@ -270,6 +280,7 @@ public record SearchResultDto(IReadOnlyList<ResultDto> Results, int Total, int A
 /// <param name="Episode">TV only: episode.</param>
 /// <param name="EpisodeEnd">TV only: last episode of a multi-episode release.</param>
 /// <param name="Copies">Other torrents of the same title, quality, season and episode, most seeders first.</param>
+/// <param name="Imdb">IMDb id (tt...), if TorrentDay knows it; searching for it lists that title's torrents.</param>
 public record ResultDto(
     int Id,
     string Name,
@@ -290,7 +301,8 @@ public record ResultDto(
     int? SeasonEnd,
     int? Episode,
     int? EpisodeEnd,
-    IReadOnlyList<ResultDto> Copies)
+    IReadOnlyList<ResultDto> Copies,
+    string? Imdb)
 {
     /// <summary>Maps a ranked result.</summary>
     /// <param name="r">Ranked result.</param>
@@ -307,7 +319,7 @@ public record ResultDto(
         return new(
             r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
             r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning,
-            p.Title, p.Group, e?.Pack, e?.Season, e?.SeasonEnd, e?.Episode, e?.EpisodeEnd, p.Copies.Select(From).ToList());
+            p.Title, p.Group, e?.Pack, e?.Season, e?.SeasonEnd, e?.Episode, e?.EpisodeEnd, p.Copies.Select(From).ToList(), r.Torrent.Imdb);
     }
 }
 
