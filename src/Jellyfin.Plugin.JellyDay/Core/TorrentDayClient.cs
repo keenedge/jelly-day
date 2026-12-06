@@ -125,16 +125,12 @@ public class TorrentDayClient
                     first);
             }
 
-            // Invalid UTF-8 became U+FFFD above; control characters (only legal as whitespace between tokens) become spaces.
-            var cleaned = new StringBuilder(text.Length);
-            foreach (var ch in text)
-            {
-                cleaned.Append(ch < ' ' ? ' ' : ch);
-            }
+            // Invalid UTF-8 became U+FFFD above. Repair what TorrentDay's encoder gets wrong.
+            var cleaned = Repair(text);
 
             try
             {
-                doc = JsonDocument.Parse(cleaned.ToString());
+                doc = JsonDocument.Parse(cleaned);
             }
             catch (JsonException ex)
             {
@@ -151,6 +147,65 @@ public class TorrentDayClient
 
             return doc.RootElement.EnumerateArray().Select(Parse).ToList();
         }
+    }
+
+    /// <summary>
+    /// Makes TorrentDay's almost-JSON valid: control characters become spaces (they are only legal as whitespace
+    /// between tokens), and inside strings a backslash before a character JSON can't escape (PHP-style \' for
+    /// an apostrophe) is dropped, keeping the character.
+    /// </summary>
+    /// <param name="text">The response text.</param>
+    /// <returns>Valid JSON, as far as these problems go.</returns>
+    internal static string Repair(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        var inString = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch < ' ')
+            {
+                sb.Append(' ');
+                continue;
+            }
+
+            if (!inString)
+            {
+                inString = ch == '"';
+                sb.Append(ch);
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = false;
+                sb.Append(ch);
+                continue;
+            }
+
+            if (ch != '\\')
+            {
+                sb.Append(ch);
+                continue;
+            }
+
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+            if (next is '"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't' or 'u')
+            {
+                sb.Append(ch).Append(next); // a valid escape: copy both, so an escaped quote doesn't end the string
+                i++;
+            }
+            else if (next >= ' ')
+            {
+                // Invalid escape such as \': drop the backslash; the character itself is copied next time round.
+            }
+            else
+            {
+                sb.Append("\\\\"); // lone backslash before a control character or the end: keep it as a literal
+            }
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>
