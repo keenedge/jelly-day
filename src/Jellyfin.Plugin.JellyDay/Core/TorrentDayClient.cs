@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>
 /// TorrentDay client. Uses the site's t.json search endpoint with a browser cookie (the same approach Jackett uses).
@@ -44,7 +44,7 @@ public class TorrentDayClient
     {
         if (string.IsNullOrWhiteSpace(cookie))
         {
-            throw new TorrentDayException("The TorrentDay cookie is not set. An admin needs to paste it on the Tor2Jelly settings page.");
+            throw new TorrentDayException("The TorrentDay cookie is not set. An admin needs to paste it on the Jelly Day settings page.");
         }
 
         _http = http;
@@ -87,7 +87,7 @@ public class TorrentDayClient
                 throw new TorrentDayException("TorrentDay sent us to the login page: the cookie expired or is wrong. An admin needs to paste a fresh one.");
             }
 
-            throw new TorrentDayException($"TorrentDay redirected to {loc}; try another mirror in the Tor2Jelly settings.");
+            throw new TorrentDayException($"TorrentDay redirected to {loc}; try another mirror in the Jelly Day settings.");
         }
 
         if (resp.StatusCode != HttpStatusCode.OK)

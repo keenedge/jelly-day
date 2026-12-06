@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=${1:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)}
-GUID=$(sed -n 's/.*PluginGuid = "\(.*\)".*/\1/p' src/Jellyfin.Plugin.Tor2Jelly/Plugin.cs)
+GUID=$(sed -n 's/.*PluginGuid = "\(.*\)".*/\1/p' src/Jellyfin.Plugin.JellyDay/Plugin.cs)
 rm -rf dist && mkdir -p dist
 
 for target in 12 10.11; do
@@ -16,9 +16,9 @@ for target in 12 10.11; do
     10.11) abi=10.11.0.0 ;;
   esac
   out=dist/build-$target
-  dotnet publish src/Jellyfin.Plugin.Tor2Jelly -c Release -p:JellyfinTarget=$target \
+  dotnet publish src/Jellyfin.Plugin.JellyDay -c Release -p:JellyfinTarget=$target \
     -p:Version=$VERSION -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION -o "$out" --nologo -v quiet
-  find "$out" -type f ! -name 'Jellyfin.Plugin.Tor2Jelly.dll' -delete
+  find "$out" -type f ! -name 'Jellyfin.Plugin.JellyDay.dll' -delete
   cp images/jelly-day.png "$out/"
   cat > "$out/meta.json" <<JSON
 {
@@ -35,9 +35,9 @@ for target in 12 10.11; do
   "imagePath": "jelly-day.png",
   "status": "Active",
   "autoUpdate": true,
-  "assemblies": ["Jellyfin.Plugin.Tor2Jelly.dll"]
+  "assemblies": ["Jellyfin.Plugin.JellyDay.dll"]
 }
 JSON
-  (cd "$out" && zip -qX "../tor2jelly_${VERSION}_jellyfin-${target}.zip" Jellyfin.Plugin.Tor2Jelly.dll meta.json jelly-day.png)
-  echo "dist/tor2jelly_${VERSION}_jellyfin-${target}.zip"
+  (cd "$out" && zip -qX "../jelly-day_${VERSION}_jellyfin-${target}.zip" Jellyfin.Plugin.JellyDay.dll meta.json jelly-day.png)
+  echo "dist/jelly-day_${VERSION}_jellyfin-${target}.zip"
 done

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <RootNamespace>Jellyfin.Plugin.Tor2Jelly</RootNamespace>
+    <RootNamespace>Jellyfin.Plugin.JellyDay</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
@@ -17,12 +17,12 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Configuration\configPage.html" />
-    <EmbeddedResource Include="Web\tor2jelly.js" />
+    <EmbeddedResource Include="Web\jelly-day.js" />
     <EmbeddedResource Include="Web\page.html" />
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Jellyfin.Plugin.Tor2Jelly.Tests" />
+    <InternalsVisibleTo Include="Jellyfin.Plugin.JellyDay.Tests" />
   </ItemGroup>
 
 </Project>

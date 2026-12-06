@@ -5,20 +5,20 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Jellyfin.Plugin.Tor2Jelly.Configuration;
+using Jellyfin.Plugin.JellyDay.Configuration;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Core;
+namespace Jellyfin.Plugin.JellyDay.Core;
 
 /// <summary>Glue: search + rank, then grab and send to rtorrent.</summary>
-public class Tor2JellyService
+public class JellyDayService
 {
     private readonly HttpClient _http;
     private readonly Func<PluginConfiguration> _config;
     private readonly SearchCache _cache;
 
-    /// <summary>Initializes a new instance of the <see cref="Tor2JellyService"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="JellyDayService"/> class.</summary>
     /// <param name="cache">Recent search results.</param>
-    public Tor2JellyService(SearchCache cache)
+    public JellyDayService(SearchCache cache)
         : this(
             new HttpClient(
                 new SocketsHttpHandler
@@ -33,11 +33,11 @@ public class Tor2JellyService
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="Tor2JellyService"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="JellyDayService"/> class.</summary>
     /// <param name="http">HttpClient for TorrentDay and rtorrent.</param>
     /// <param name="config">Reads the current configuration.</param>
     /// <param name="cache">Recent search results.</param>
-    internal Tor2JellyService(HttpClient http, Func<PluginConfiguration> config, SearchCache cache)
+    internal JellyDayService(HttpClient http, Func<PluginConfiguration> config, SearchCache cache)
     {
         _http = http;
         _http.Timeout = System.Threading.Timeout.InfiniteTimeSpan; // per-call timeouts instead
@@ -122,7 +122,7 @@ public class Tor2JellyService
     public async Task<List<Download>> ListDownloadsAsync(CancellationToken ct)
     {
         var cfg = Config;
-        var label = string.IsNullOrWhiteSpace(cfg.RtLabel) ? "tor2jelly" : cfg.RtLabel;
+        var label = string.IsNullOrWhiteSpace(cfg.RtLabel) ? "jelly-day" : cfg.RtLabel;
         var all = await RTorrent(cfg).ListAsync(label, ct).ConfigureAwait(false);
         return all.OrderBy(d => d.Complete).ThenByDescending(d => d.StartedAt).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }

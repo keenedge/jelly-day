@@ -13,9 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - run: dotnet test src/Jellyfin.Plugin.Tor2Jelly.Tests
+      - run: node --check src/Jellyfin.Plugin.JellyDay/Web/jelly-day.js
+      - run: dotnet test src/Jellyfin.Plugin.JellyDay.Tests
       - run: ./build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: tor2jelly-plugin
+          name: jelly-day-plugin
           path: dist/*.zip

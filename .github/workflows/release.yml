@@ -31,14 +31,15 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.0.2.0"; exit 1; }
-      - run: dotnet test src/Jellyfin.Plugin.Tor2Jelly.Tests
+      - run: node --check src/Jellyfin.Plugin.JellyDay/Web/jelly-day.js
+      - run: dotnet test src/Jellyfin.Plugin.JellyDay.Tests
       - run: ./build.sh "${{ inputs.version }}"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           CHANGELOG: ${{ inputs.changelog }}
-        run: gh release create "v$VERSION" dist/*.zip --title "Tor2Jelly $VERSION" --notes "$CHANGELOG" --target main
+        run: gh release create "v$VERSION" dist/*.zip --title "Jelly Day $VERSION" --notes "$CHANGELOG" --target main
       - name: Update manifest.json
         env:
           VERSION: ${{ inputs.version }}
@@ -48,8 +49,8 @@ jobs:
           # Only the Jellyfin 12 build goes in the catalog: Jellyfin 12 would also accept a 10.11 build
           # of the same version and might pick it. 10.11 users install the zip from the release by hand.
           python3 .github/scripts/update_manifest.py manifest.json "$VERSION" 12.0.0.0 \
-            "https://github.com/$REPO/releases/download/v$VERSION/tor2jelly_${VERSION}_jellyfin-12.zip" \
-            "dist/tor2jelly_${VERSION}_jellyfin-12.zip" "$CHANGELOG"
+            "https://github.com/$REPO/releases/download/v$VERSION/jelly-day_${VERSION}_jellyfin-12.zip" \
+            "dist/jelly-day_${VERSION}_jellyfin-12.zip" "$CHANGELOG"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json

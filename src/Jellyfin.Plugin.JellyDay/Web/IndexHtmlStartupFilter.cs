@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace Jellyfin.Plugin.Tor2Jelly.Web;
+namespace Jellyfin.Plugin.JellyDay.Web;
 
 /// <summary>
-/// Puts a small middleware in front of Jellyfin that adds the Tor2Jelly script tag to jellyfin-web's
+/// Puts a small middleware in front of Jellyfin that adds the Jelly Day script tag to jellyfin-web's
 /// index.html as it is served. Nothing on disk is changed, so Jellyfin upgrades and read-only installs
 /// (Docker, packages) are fine. The LG webOS app loads this same index.html from the server.
 /// </summary>
@@ -94,7 +94,7 @@ public class IndexHtmlStartupFilter : IStartupFilter
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Tor2Jelly could not add its button to index.html");
+                _logger.LogWarning(ex, "Jelly Day could not add its button to index.html");
             }
         }
 
