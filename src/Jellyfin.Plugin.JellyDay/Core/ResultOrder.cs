@@ -65,10 +65,10 @@ public static class ResultOrder
 
     /// <summary>
     /// Keeps one listing per title, quality, season and episode (the best-ranked copy, with the others in
-    /// <see cref="Placed.Copies"/>), keeps the best <paramref name="limit"/> listings, and arranges them.
+    /// <see cref="Placed.Copies"/>), keeps every listing of the best <paramref name="limit"/> titles, and arranges them.
     /// </summary>
     /// <param name="ranked">Results, best first.</param>
-    /// <param name="limit">How many listings to keep.</param>
+    /// <param name="limit">How many titles (shows or films) to keep.</param>
     /// <returns>Unique listings, arranged as by <see cref="Arrange"/>.</returns>
     public static List<Placed> Unique(IReadOnlyList<Ranked> ranked, int limit)
     {
@@ -86,7 +86,8 @@ public static class ResultOrder
             list.Add(p);
         }
 
-        var kept = order.Take(Math.Max(1, limit)).Select(k => byKey[k]).ToList();
+        var titles = order.Select(k => byKey[k][0].Group).Distinct(StringComparer.Ordinal).Take(Math.Max(1, limit)).ToHashSet(StringComparer.Ordinal);
+        var kept = order.Select(k => byKey[k]).Where(l => titles.Contains(l[0].Group)).ToList();
         var copies = kept.ToDictionary(
             l => l[0].Result.Torrent.Id,
             l => (IReadOnlyList<Placed>)l.Skip(1).OrderByDescending(c => c.Result.Torrent.Seeders).ToList());

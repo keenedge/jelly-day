@@ -57,7 +57,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the fewest seeders a result needs to be shown.</summary>
     public int MinSeeders { get; set; } = 1;
 
-    /// <summary>Gets or sets how many unique listings to show (copies of the same title, quality, season and episode count once).</summary>
+    /// <summary>Gets or sets how many titles (shows or films) a search shows; each lists all its torrents.</summary>
     public int MaxResults { get; set; } = 25;
 
     // --- Who can use it ---
