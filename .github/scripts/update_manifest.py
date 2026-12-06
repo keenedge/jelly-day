@@ -10,7 +10,7 @@ from pathlib import Path
 
 PACKAGE = {
     "guid": "6f2b6f43-5c2e-4f0b-9d0a-7a8e2a1f4c11",
-    "name": "Tor2Jelly",
+    "name": "Jelly Day",
     "overview": "Search TorrentDay and send to rtorrent",
     "description": "Search TorrentDay from inside Jellyfin and send a release to rtorrent on your seedbox. "
                    "Admins keep the TorrentDay cookie and seedbox password on the server; any signed-in user "

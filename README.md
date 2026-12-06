@@ -1,9 +1,11 @@
-# Jelly-Day: Tor2Jelly for Jellyfin
+# Jelly Day
+
+A Jellyfin plugin, formerly called Tor2Jelly.
 
 Search TorrentDay from inside Jellyfin and send a release to rtorrent on your seedbox.
 
 - **Admins** set the TorrentDay cookie, seedbox login and folders once, on the plugin's settings page
-  (Dashboard → Plugins → Tor2Jelly). Jellyfin only lets admins read plugin settings, so regular users never
+  (Dashboard → Plugins → Jelly Day). Jellyfin only lets admins read plugin settings, so regular users never
   see the cookie or password.
 - **Every signed-in user** (or only the users you list) gets a download-arrow button in Jellyfin's top bar.
   It opens a full-screen search: type, pick a result, press OK/click twice, and it's sent to rtorrent, labelled
@@ -17,10 +19,10 @@ HDR/DV/Atmos/x265 extras and freeleech; CAM/TS copies sink with a warning and de
 ## Install from Jellyfin's plugin catalog (Jellyfin 12)
 
 1. Dashboard → **Plugins** → **Repositories** (the gear or "Manage repositories") → **+**, and add:
-   - Name: `Tor2Jelly`
+   - Name: `Jelly Day`
    - URL: `https://raw.githubusercontent.com/keenedge/jelly-day/main/manifest.json`
-2. Dashboard → Plugins → **Catalog** → **Tor2Jelly** → **Install**, then restart Jellyfin.
-3. Dashboard → Plugins → **Tor2Jelly**: paste the TorrentDay cookie, the rtorrent XML-RPC address
+2. Dashboard → Plugins → **Catalog** → **Jelly Day** (under General) → **Install**, then restart Jellyfin.
+3. Dashboard → Plugins → **Jelly Day**: paste the TorrentDay cookie, the rtorrent XML-RPC address
    (`https://SERVER.whatbox.ca/xmlrpc`), username and password, check the folders, **Save**, then
    **Test the rtorrent connection**.
 
@@ -31,9 +33,9 @@ versions. If you installed an older zip by hand, the catalog version replaces it
 ### Jellyfin 10.11, or installing by hand
 
 Download `tor2jelly_<version>_jellyfin-12.zip` or `..._jellyfin-10.11.zip` from
-[Releases](../../releases), unzip it into a new folder `plugins/Tor2Jelly_<version>/` in Jellyfin's data folder
+[Releases](../../releases), unzip it into a new folder `plugins/Jelly Day_<version>/` in Jellyfin's data folder
 (Docker: `/config/plugins`, Linux packages: `/var/lib/jellyfin/plugins`, Whatbox: `~/.config/jellyfin/data/plugins`),
-delete any older `Tor2Jelly_*` folder, and restart Jellyfin. The catalog only lists the Jellyfin 12 build,
+delete any older `Tor2Jelly_*` or `Jelly Day_*` folder, and restart Jellyfin. The catalog only lists the Jellyfin 12 build,
 because Jellyfin 12 would otherwise also offer the 10.11 build.
 
 ## Publishing a new version

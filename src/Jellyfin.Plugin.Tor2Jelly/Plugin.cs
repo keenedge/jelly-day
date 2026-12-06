@@ -9,7 +9,7 @@ using MediaBrowser.Model.Serialization;
 namespace Jellyfin.Plugin.Tor2Jelly;
 
 /// <summary>
-/// Tor2Jelly: search TorrentDay from inside Jellyfin and send a pick to rtorrent.
+/// Jelly Day (Tor2Jelly): search TorrentDay from inside Jellyfin and send a pick to rtorrent.
 /// </summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
@@ -28,7 +28,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     }
 
     /// <inheritdoc />
-    public override string Name => "Tor2Jelly";
+    public override string Name => "Jelly Day";
 
     /// <inheritdoc />
     public override Guid Id => Guid.Parse(PluginGuid);
