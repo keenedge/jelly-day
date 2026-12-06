@@ -146,7 +146,7 @@ public class JellyDayTests
     public void Web_script_stays_on_while_either_web_feature_is_on()
     {
         Assert.False(new PluginConfiguration().ShowInJellyfinSearch); // off unless an admin turns it on
-        Assert.True(new PluginConfiguration { InjectWebButton = false }.NeedsWebScript);
+        Assert.True(new PluginConfiguration { InjectWebButton = false, ShowInJellyfinSearch = true }.NeedsWebScript);
         Assert.True(new PluginConfiguration { ShowInJellyfinSearch = false }.NeedsWebScript);
         Assert.False(new PluginConfiguration { InjectWebButton = false, ShowInJellyfinSearch = false }.NeedsWebScript);
     }
