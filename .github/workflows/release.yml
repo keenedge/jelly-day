@@ -2,7 +2,8 @@ name: Release
 
 # Run from the Actions tab: "Release" -> "Run workflow", type a version like 1.0.2.0 and a short changelog.
 # It builds the zips, publishes a GitHub release, and adds the version to manifest.json, which
-# Jellyfin reads from https://raw.githubusercontent.com/<owner>/<repo>/main/manifest.json.
+# Jellyfin reads from https://<owner>.github.io/<repo>/manifest.json (GitHub Pages, published from the main
+# branch) or https://raw.githubusercontent.com/<owner>/<repo>/main/manifest.json; both serve the same file.
 on:
   workflow_dispatch:
     inputs:
