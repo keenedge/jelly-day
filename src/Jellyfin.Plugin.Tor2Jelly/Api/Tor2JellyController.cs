@@ -161,7 +161,7 @@ public class Tor2JellyController : ControllerBase
     }
 
     private ObjectResult Problem403() =>
-        StatusCode(StatusCodes.Status403Forbidden, new ErrorDto("Your Jellyfin account isn't allowed to use Tor2Jelly. Ask the server admin."));
+        StatusCode(StatusCodes.Status403Forbidden, new ErrorDto("Your Jellyfin account isn't allowed to use Jelly Day. Ask the server admin."));
 }
 
 /// <summary>Status for the web interface.</summary>

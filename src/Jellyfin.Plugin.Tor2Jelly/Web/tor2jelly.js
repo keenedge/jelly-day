@@ -245,8 +245,8 @@
         }
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.title = 'Tor2Jelly: search TorrentDay';
-        btn.setAttribute('aria-label', 'Tor2Jelly: search TorrentDay');
+        btn.title = 'Jelly Day: search TorrentDay';
+        btn.setAttribute('aria-label', 'Jelly Day: search TorrentDay');
         btn.innerHTML = ICON;
         btn.onclick = function (e) {
             e.preventDefault();
@@ -308,10 +308,10 @@
         overlay = document.createElement('div');
         overlay.id = 't2j-overlay';
         overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-label', 'Tor2Jelly');
+        overlay.setAttribute('aria-label', 'Jelly Day');
         overlay.innerHTML =
             '<div class="t2j-top">' +
-            '<div class="t2j-title">Tor2Jelly</div>' +
+            '<div class="t2j-title">Jelly Day</div>' +
             '<input id="t2j-q" class="t2j-f" type="search" placeholder="Search TorrentDay" autocomplete="off" />' +
             '<button type="button" class="t2j-f t2j-btn2" data-act="search">Search</button>' +
             '<button type="button" class="t2j-f t2j-btn2" data-type="">All</button>' +
@@ -329,7 +329,7 @@
         syncToggles();
         renderResults();
         if (status && !status.canSearch) {
-            message('An admin needs to add the TorrentDay cookie on the Tor2Jelly settings page first.', true);
+            message('An admin needs to add the TorrentDay cookie on the Jelly Day settings page first.', true);
         }
         focusEl(state.results.length ? overlay.querySelector('.t2j-row') : q());
     }
@@ -602,8 +602,8 @@
                 api('GET', 'Tor2Jelly/Status', null, function (err, data) {
                     status = err ? null : data;
                     if (err) { message(err, true); }
-                    else if (!status.allowed) { message('Your Jellyfin account isn’t allowed to use Tor2Jelly. Ask the server admin.', true); }
-                    else if (!status.canSearch) { message('An admin needs to add the TorrentDay cookie on the Tor2Jelly settings page first.', true); }
+                    else if (!status.allowed) { message('Your Jellyfin account isn’t allowed to use Jelly Day. Ask the server admin.', true); }
+                    else if (!status.canSearch) { message('An admin needs to add the TorrentDay cookie on the Jelly Day settings page first.', true); }
                 });
             }
         };

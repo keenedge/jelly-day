@@ -3,7 +3,7 @@
 #   ./build.sh              version from Directory.Build.props
 #   ./build.sh 1.2.0.0      explicit version (what the release workflow does)
 # Each zip holds the plugin dll and meta.json at the top level: Jellyfin's catalog installs it into
-# plugins/Tor2Jelly_<version>/, and for a manual install you unzip it into that folder yourself.
+# plugins/Jelly Day_<version>/, and for a manual install you unzip it into that folder yourself.
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=${1:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)}
@@ -25,7 +25,7 @@ for target in 12 10.11; do
   "changelog": "",
   "description": "Search TorrentDay and send releases to rtorrent on your seedbox. Admins keep the cookie and password on the server; any signed-in user can search and send.",
   "guid": "$GUID",
-  "name": "Tor2Jelly",
+  "name": "Jelly Day",
   "overview": "Search TorrentDay and send to rtorrent",
   "owner": "keenedge",
   "targetAbi": "$abi",
