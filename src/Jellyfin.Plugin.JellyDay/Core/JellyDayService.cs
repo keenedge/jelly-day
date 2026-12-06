@@ -51,6 +51,9 @@ public class JellyDayService
     /// <summary>Gets a value indicating whether TorrentDay is configured.</summary>
     public bool CanSearch => !string.IsNullOrWhiteSpace(Config.TdCookie);
 
+    /// <summary>Gets how many unique listings a search shows.</summary>
+    public int MaxResults => Config.MaxResults;
+
     /// <summary>Gets a value indicating whether rtorrent is configured.</summary>
     public bool CanSend => !string.IsNullOrWhiteSpace(Config.RtXmlRpcUrl);
 
@@ -59,7 +62,7 @@ public class JellyDayService
     /// <param name="freeleechOnly">Only freeleech.</param>
     /// <param name="type">"movies", "tv", or anything else for the configured categories.</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>Best first.</returns>
+    /// <returns>Every result that passes the filters, best first; <see cref="MaxResults"/> limits the unique listings shown.</returns>
     public async Task<List<Ranked>> SearchAsync(string query, bool freeleechOnly, string? type, CancellationToken ct)
     {
         var cfg = Config;
@@ -71,7 +74,7 @@ public class JellyDayService
         };
         var results = await TorrentDay(cfg).SearchAsync(query, categories, freeleechOnly, ct).ConfigureAwait(false);
         _cache.Remember(results);
-        return Ranking.Rank(results, SplitList(cfg.PreferResolutions), cfg.MinSeeders, cfg.MaxResults);
+        return Ranking.Rank(results, SplitList(cfg.PreferResolutions), cfg.MinSeeders, int.MaxValue);
     }
 
     /// <summary>Works out where a release should be downloaded to.</summary>
