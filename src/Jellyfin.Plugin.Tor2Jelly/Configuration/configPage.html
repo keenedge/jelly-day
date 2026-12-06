@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Tor2Jelly</title>
+</head>
+<body>
+    <div id="Tor2JellyConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="Tor2JellyConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Tor2Jelly</h2>
+                        <p>Search TorrentDay and send releases to rtorrent on your seedbox. Everything on this page stays on the
+                            server: regular users can search and send, but never see the cookie or password.
+                            Users get a search button in the top bar of the web app (also in the LG TV app). If it doesn't
+                            show, they can open <a id="t2jPageLink" is="emby-linkbutton" class="button-link" href="../Tor2Jelly/Page" target="_blank">/Tor2Jelly/Page</a>.</p>
+                    </div>
+
+                    <h3>TorrentDay</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TdCookie">Cookie</label>
+                        <input id="TdCookie" name="TdCookie" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Log in to TorrentDay in your browser, open DevTools &gt; Network, click any request to the site,
+                            and copy the whole <code>Cookie</code> request header (uid=...; pass=...; maybe cf_clearance=...). Paste a fresh one when it expires.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TdBaseUrl">Site address</label>
+                        <input id="TdBaseUrl" name="TdBaseUrl" type="text" is="emby-input" />
+                        <div class="fieldDescription">The mirror you copied the cookie from, e.g. https://www.torrentday.com/</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TdUserAgent">User-Agent</label>
+                        <input id="TdUserAgent" name="TdUserAgent" type="text" is="emby-input" />
+                        <div class="fieldDescription">If Cloudflare is in front, use the exact User-Agent of the browser you copied the cookie from.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TdCategories">Categories</label>
+                        <input id="TdCategories" name="TdCategories" type="text" is="emby-input" />
+                        <div class="fieldDescription">Category ids to search when a user picks "All", comma-separated. Empty = everything.
+                            Movies and TV in HD/4K: 11,48,96,7,34,104,13,14</div>
+                    </div>
+
+                    <h3>rtorrent on Whatbox</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtXmlRpcUrl">XML-RPC address</label>
+                        <input id="RtXmlRpcUrl" name="RtXmlRpcUrl" type="text" is="emby-input" />
+                        <div class="fieldDescription">https://YOURSERVER.whatbox.ca/xmlrpc</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtUsername">Username</label>
+                        <input id="RtUsername" name="RtUsername" type="text" is="emby-input" autocomplete="off" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtPassword">Password</label>
+                        <input id="RtPassword" name="RtPassword" type="password" is="emby-input" autocomplete="new-password" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtLabel">Label</label>
+                        <input id="RtLabel" name="RtLabel" type="text" is="emby-input" />
+                        <div class="fieldDescription">Shown as the label in ruTorrent.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtDirMovies">Movies folder</label>
+                        <input id="RtDirMovies" name="RtDirMovies" type="text" is="emby-input" />
+                        <div class="fieldDescription">Each movie gets its own folder: Movies/Dune Part Two (2024)/</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="MovieFolderYear" type="checkbox" is="emby-checkbox" />
+                            <span>Put the year in movie folder names</span>
+                        </label>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtDirTv">TV folder</label>
+                        <input id="RtDirTv" name="RtDirTv" type="text" is="emby-input" />
+                        <div class="fieldDescription">Each series gets its own folder: Shows/The Last of Us/</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RtDirDefault">Other folder</label>
+                        <input id="RtDirDefault" name="RtDirDefault" type="text" is="emby-input" />
+                        <div class="fieldDescription">For anything that isn't a movie or TV. Empty = rtorrent's default folder.</div>
+                    </div>
+
+                    <h3>Ranking</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="PreferResolutions">Preferred resolutions</label>
+                        <input id="PreferResolutions" name="PreferResolutions" type="text" is="emby-input" />
+                        <div class="fieldDescription">Best first, comma-separated.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinSeeders">Minimum seeders</label>
+                        <input id="MinSeeders" name="MinSeeders" type="number" min="0" is="emby-input" />
+                        <div class="fieldDescription">Results with fewer seeders are hidden.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MaxResults">Results to show</label>
+                        <input id="MaxResults" name="MaxResults" type="number" min="1" max="200" is="emby-input" />
+                    </div>
+
+                    <h3>Who can use it</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="AllowedUsers">Allowed users</label>
+                        <input id="AllowedUsers" name="AllowedUsers" type="text" is="emby-input" />
+                        <div class="fieldDescription">Jellyfin usernames, comma-separated. Empty = every signed-in user. Admins can always use it.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="InjectWebButton" type="checkbox" is="emby-checkbox" />
+                            <span>Show the Tor2Jelly button in the web app and TV app</span>
+                        </label>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                        <button is="emby-button" type="button" id="t2jTest" class="raised block emby-button">
+                            <span>Test the rtorrent connection</span>
+                        </button>
+                        <div id="t2jTestResult" class="fieldDescription"></div>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '6f2b6f43-5c2e-4f0b-9d0a-7a8e2a1f4c11';
+                var text = ['TdCookie', 'TdBaseUrl', 'TdUserAgent', 'TdCategories', 'RtXmlRpcUrl', 'RtUsername', 'RtPassword',
+                    'RtLabel', 'RtDirMovies', 'RtDirTv', 'RtDirDefault', 'PreferResolutions', 'AllowedUsers'];
+                var nums = ['MinSeeders', 'MaxResults'];
+                var bools = ['MovieFolderYear', 'InjectWebButton'];
+                var page = document.querySelector('#Tor2JellyConfigPage');
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        text.concat(nums).forEach(function (k) { page.querySelector('#' + k).value = config[k] == null ? '' : config[k]; });
+                        bools.forEach(function (k) { page.querySelector('#' + k).checked = !!config[k]; });
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#Tor2JellyConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        text.forEach(function (k) { config[k] = page.querySelector('#' + k).value.trim(); });
+                        nums.forEach(function (k) { config[k] = parseInt(page.querySelector('#' + k).value, 10) || 0; });
+                        bools.forEach(function (k) { config[k] = page.querySelector('#' + k).checked; });
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+                    return false;
+                });
+
+                page.querySelector('#t2jTest').addEventListener('click', function () {
+                    var out = page.querySelector('#t2jTestResult');
+                    out.textContent = 'Checking (save first if you changed anything)...';
+                    ApiClient.fetch({ url: ApiClient.getUrl('Tor2Jelly/Health'), type: 'GET', dataType: 'json' }).then(function (r) {
+                        out.textContent = 'Connected to rtorrent ' + (r.RTorrent || r.rTorrent || r.rtorrent || '');
+                    }, function (err) {
+                        if (err && err.json) {
+                            err.json().then(function (j) { out.textContent = 'Failed: ' + (j.Error || j.error || err.status); },
+                                function () { out.textContent = 'Failed: HTTP ' + err.status; });
+                        } else {
+                            out.textContent = 'Failed: ' + (err && err.status ? 'HTTP ' + err.status : 'no answer');
+                        }
+                    });
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

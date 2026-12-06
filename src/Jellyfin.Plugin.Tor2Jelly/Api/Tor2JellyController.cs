@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Linq;
+using System.Net.Mime;
+using System.Threading;
+using System.Threading.Tasks;
+using Jellyfin.Plugin.Tor2Jelly.Core;
+using Jellyfin.Plugin.Tor2Jelly.Web;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.Tor2Jelly.Api;
+
+/// <summary>
+/// Search and send endpoints. Any signed-in Jellyfin user may call them (unless the admin limits who can);
+/// the TorrentDay cookie and Whatbox password stay on the server and are never returned.
+/// </summary>
+[ApiController]
+[Route("Tor2Jelly")]
+[Authorize]
+[Produces(MediaTypeNames.Application.Json)]
+public class Tor2JellyController : ControllerBase
+{
+    private readonly Tor2JellyService _service;
+    private readonly ILogger<Tor2JellyController> _logger;
+
+    /// <summary>Initializes a new instance of the <see cref="Tor2JellyController"/> class.</summary>
+    /// <param name="service">The service.</param>
+    /// <param name="logger">Logger.</param>
+    public Tor2JellyController(Tor2JellyService service, ILogger<Tor2JellyController> logger)
+    {
+        _service = service;
+        _logger = logger;
+    }
+
+    /// <summary>Tells the web interface whether to show the search button for this user.</summary>
+    /// <returns>Status.</returns>
+    [HttpGet("Status")]
+    public ActionResult<StatusDto> GetStatus()
+    {
+        return new StatusDto(IsAllowed(), _service.CanSearch, _service.CanSend, IsAdmin(), _service.Config.InjectWebButton);
+    }
+
+    /// <summary>Searches TorrentDay and ranks the results.</summary>
+    /// <param name="q">Search text.</param>
+    /// <param name="free">Freeleech only.</param>
+    /// <param name="type">movies, tv, or empty for everything.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Ranked results.</returns>
+    [HttpGet("Search")]
+    public async Task<ActionResult<SearchResultDto>> Search([FromQuery, Required] string q, [FromQuery] bool free = false, [FromQuery] string? type = null, CancellationToken ct = default)
+    {
+        if (!IsAllowed())
+        {
+            return Problem403();
+        }
+
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return BadRequest(new ErrorDto("Type something to search for."));
+        }
+
+        try
+        {
+            var ranked = await _service.SearchAsync(q.Trim(), free, type, ct).ConfigureAwait(false);
+            return new SearchResultDto(ranked.Select(ResultDto.From).ToList());
+        }
+        catch (TorrentDayException ex)
+        {
+            _logger.LogWarning("Tor2Jelly search failed: {Message}", ex.Message);
+            return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
+        }
+    }
+
+    /// <summary>Downloads a result from a recent search and sends it to rtorrent.</summary>
+    /// <param name="request">Which torrent.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Where it went.</returns>
+    [HttpPost("Grab")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<GrabResultDto>> Grab([FromBody, Required] GrabRequestDto request, CancellationToken ct = default)
+    {
+        if (!IsAllowed())
+        {
+            return Problem403();
+        }
+
+        try
+        {
+            var (torrent, directory) = await _service.GrabAsync(request.Id, ct).ConfigureAwait(false);
+            _logger.LogInformation("Tor2Jelly: {User} sent {Name} to rtorrent ({Directory})", User.Identity?.Name, torrent.Name, directory);
+            return new GrabResultDto(torrent.Name, directory);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return BadRequest(new ErrorDto(ex.Message));
+        }
+        catch (Exception ex) when (ex is TorrentDayException or RTorrentException)
+        {
+            _logger.LogWarning("Tor2Jelly send failed: {Message}", ex.Message);
+            return StatusCode(StatusCodes.Status502BadGateway, new ErrorDto(ex.Message));
+        }
+    }
+
+    /// <summary>Checks the rtorrent connection. Admins only.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>rtorrent's version or the error.</returns>
+    [HttpGet("Health")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<ActionResult<HealthDto>> Health(CancellationToken ct = default)
+    {
+        try
+        {
+            return new HealthDto(await _service.PingRTorrentAsync(ct).ConfigureAwait(false), null);
+        }
+        catch (RTorrentException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new HealthDto(null, ex.Message));
+        }
+    }
+
+    /// <summary>The script that adds the search button and screen to Jellyfin's web interface. Holds no secrets.</summary>
+    /// <returns>JavaScript.</returns>
+    [HttpGet("ClientScript")]
+    [AllowAnonymous]
+    [Produces("application/javascript")]
+    public ActionResult ClientScript()
+    {
+        Response.Headers.CacheControl = Request.Query.ContainsKey("v") && Request.Query["v"] == WebAssets.ScriptVersion
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
+        return Content(WebAssets.Script, "application/javascript; charset=utf-8");
+    }
+
+    /// <summary>A stand-alone search page, for when the button can't be added to the web interface.</summary>
+    /// <returns>HTML.</returns>
+    [HttpGet("Page")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Text.Html)]
+    public ActionResult Page()
+    {
+        Response.Headers.CacheControl = "no-cache";
+        return Content(WebAssets.Page, "text/html; charset=utf-8");
+    }
+
+    private bool IsAdmin() => User.IsInRole("Administrator");
+
+    private bool IsAllowed()
+    {
+        if (IsAdmin())
+        {
+            return true;
+        }
+
+        var allowed = (_service.Config.AllowedUsers ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return allowed.Length == 0 || allowed.Contains(User.Identity?.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private ObjectResult Problem403() =>
+        StatusCode(StatusCodes.Status403Forbidden, new ErrorDto("Your Jellyfin account isn't allowed to use Tor2Jelly. Ask the server admin."));
+}
+
+/// <summary>Status for the web interface.</summary>
+/// <param name="Allowed">Whether this user may search and send.</param>
+/// <param name="CanSearch">Whether TorrentDay is configured.</param>
+/// <param name="CanSend">Whether rtorrent is configured.</param>
+/// <param name="IsAdmin">Whether this user is an admin.</param>
+/// <param name="ShowButton">Whether the admin wants the button shown.</param>
+public record StatusDto(bool Allowed, bool CanSearch, bool CanSend, bool IsAdmin, bool ShowButton);
+
+/// <summary>Search results.</summary>
+/// <param name="Results">Best first.</param>
+public record SearchResultDto(IReadOnlyList<ResultDto> Results);
+
+/// <summary>One ranked result, as shown to users.</summary>
+/// <param name="Id">Torrent id.</param>
+/// <param name="Name">Release name.</param>
+/// <param name="Category">Category label.</param>
+/// <param name="Kind">movie, tv or other.</param>
+/// <param name="Size">Bytes.</param>
+/// <param name="Seeders">Seeders.</param>
+/// <param name="Leechers">Leechers.</param>
+/// <param name="Freeleech">Freeleech.</param>
+/// <param name="Added">Upload time, unix seconds.</param>
+/// <param name="Score">Ranking score.</param>
+/// <param name="Tags">Badges.</param>
+/// <param name="Warning">Cam/telesync warning.</param>
+public record ResultDto(int Id, string Name, string Category, string Kind, long Size, int Seeders, int Leechers, bool Freeleech, long Added, double Score, IReadOnlyList<string> Tags, string? Warning)
+{
+    /// <summary>Maps a ranked result.</summary>
+    /// <param name="r">Ranked result.</param>
+    /// <returns>The DTO.</returns>
+    public static ResultDto From(Ranked r) => new(
+        r.Torrent.Id, r.Torrent.Name, r.Torrent.CategoryLabel, r.Torrent.Kind, r.Torrent.Size, r.Torrent.Seeders, r.Torrent.Leechers,
+        r.Torrent.Freeleech, r.Torrent.Added.ToUnixTimeSeconds(), r.Score, r.Tags, r.Warning);
+}
+
+/// <summary>Send request.</summary>
+/// <param name="Id">Torrent id from a recent search.</param>
+public record GrabRequestDto(int Id);
+
+/// <summary>Send result.</summary>
+/// <param name="Name">Release name.</param>
+/// <param name="Directory">Folder on the seedbox.</param>
+public record GrabResultDto(string Name, string Directory);
+
+/// <summary>Health result.</summary>
+/// <param name="RTorrent">rtorrent version.</param>
+/// <param name="Error">Error, if any.</param>
+public record HealthDto(string? RTorrent, string? Error);
+
+/// <summary>An error message safe to show users.</summary>
+/// <param name="Error">The message.</param>
+public record ErrorDto(string Error);

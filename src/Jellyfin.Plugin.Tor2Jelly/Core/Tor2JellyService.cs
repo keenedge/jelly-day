@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Jellyfin.Plugin.Tor2Jelly.Configuration;
+
+namespace Jellyfin.Plugin.Tor2Jelly.Core;
+
+/// <summary>Glue: search + rank, then grab and send to rtorrent.</summary>
+public class Tor2JellyService
+{
+    private readonly HttpClient _http;
+    private readonly Func<PluginConfiguration> _config;
+    private readonly SearchCache _cache;
+
+    /// <summary>Initializes a new instance of the <see cref="Tor2JellyService"/> class.</summary>
+    /// <param name="cache">Recent search results.</param>
+    public Tor2JellyService(SearchCache cache)
+        : this(
+            new HttpClient(
+                new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false, // a redirect to login.php means the cookie expired
+                    UseCookies = false, // we send the admin's Cookie header as-is
+                    AutomaticDecompression = DecompressionMethods.All,
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+                }),
+            () => Plugin.Instance?.Configuration ?? new PluginConfiguration(),
+            cache)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="Tor2JellyService"/> class.</summary>
+    /// <param name="http">HttpClient for TorrentDay and rtorrent.</param>
+    /// <param name="config">Reads the current configuration.</param>
+    /// <param name="cache">Recent search results.</param>
+    internal Tor2JellyService(HttpClient http, Func<PluginConfiguration> config, SearchCache cache)
+    {
+        _http = http;
+        _http.Timeout = System.Threading.Timeout.InfiniteTimeSpan; // per-call timeouts instead
+        _config = config;
+        _cache = cache;
+    }
+
+    /// <summary>Gets the current configuration.</summary>
+    public PluginConfiguration Config => _config();
+
+    /// <summary>Gets a value indicating whether TorrentDay is configured.</summary>
+    public bool CanSearch => !string.IsNullOrWhiteSpace(Config.TdCookie);
+
+    /// <summary>Gets a value indicating whether rtorrent is configured.</summary>
+    public bool CanSend => !string.IsNullOrWhiteSpace(Config.RtXmlRpcUrl);
+
+    /// <summary>Searches and ranks.</summary>
+    /// <param name="query">Search text.</param>
+    /// <param name="freeleechOnly">Only freeleech.</param>
+    /// <param name="type">"movies", "tv", or anything else for the configured categories.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>Best first.</returns>
+    public async Task<List<Ranked>> SearchAsync(string query, bool freeleechOnly, string? type, CancellationToken ct)
+    {
+        var cfg = Config;
+        var categories = type switch
+        {
+            "movies" => KindCategories("movie"),
+            "tv" => KindCategories("tv"),
+            _ => SplitList(cfg.TdCategories),
+        };
+        var results = await TorrentDay(cfg).SearchAsync(query, categories, freeleechOnly, ct).ConfigureAwait(false);
+        _cache.Remember(results);
+        return Ranking.Rank(results, SplitList(cfg.PreferResolutions), cfg.MinSeeders, cfg.MaxResults);
+    }
+
+    /// <summary>Works out where a release should be downloaded to.</summary>
+    /// <param name="kind">movie, tv or other.</param>
+    /// <param name="releaseName">Release name.</param>
+    /// <returns>Movies -> RtDirMovies/&lt;Movie (Year)&gt;, TV -> RtDirTv/&lt;Series Name&gt;, else RtDirDefault.</returns>
+    public string DirectoryFor(string kind, string releaseName)
+    {
+        var cfg = Config;
+        if (kind == "movie" && !string.IsNullOrWhiteSpace(cfg.RtDirMovies))
+        {
+            return string.IsNullOrEmpty(releaseName) ? cfg.RtDirMovies : Join(cfg.RtDirMovies, Naming.MovieName(releaseName, cfg.MovieFolderYear));
+        }
+
+        if (kind == "tv" && !string.IsNullOrWhiteSpace(cfg.RtDirTv))
+        {
+            return string.IsNullOrEmpty(releaseName) ? cfg.RtDirTv : Join(cfg.RtDirTv, Naming.SeriesName(releaseName));
+        }
+
+        return cfg.RtDirDefault;
+    }
+
+    /// <summary>Downloads a torrent from a recent search and sends it to rtorrent.</summary>
+    /// <param name="torrentId">Torrent id.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The torrent and the folder it was sent to.</returns>
+    public async Task<(Torrent Torrent, string Directory)> GrabAsync(int torrentId, CancellationToken ct)
+    {
+        var t = _cache.Find(torrentId) ?? throw new KeyNotFoundException("That result is too old. Search again and pick it from the new list.");
+        var cfg = Config;
+        var rt = RTorrent(cfg); // fail on missing rtorrent settings before downloading anything
+        var data = await TorrentDay(cfg).DownloadAsync(t.Id, ct).ConfigureAwait(false);
+        var directory = DirectoryFor(t.Kind, t.Name);
+        await rt.AddAsync(data, directory, cfg.RtLabel, true, ct).ConfigureAwait(false);
+        return (t, string.IsNullOrEmpty(directory) ? "rtorrent's default folder" : directory);
+    }
+
+    /// <summary>Checks the rtorrent connection.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>rtorrent's version.</returns>
+    public Task<string> PingRTorrentAsync(CancellationToken ct) => RTorrent(Config).PingAsync(ct);
+
+    private static string Join(string dir, string name) => dir.TrimEnd('/') + "/" + name;
+
+    private static List<string> SplitList(string? value) =>
+        (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    private static List<string> KindCategories(string kind) =>
+        TorrentDayClient.Categories.Where(kv => kv.Value.Kind == kind).Select(kv => kv.Key).ToList();
+
+    private TorrentDayClient TorrentDay(PluginConfiguration cfg) => new(_http, cfg.TdBaseUrl, cfg.TdCookie, cfg.TdUserAgent);
+
+    private RTorrentClient RTorrent(PluginConfiguration cfg) => new(_http, cfg.RtXmlRpcUrl, cfg.RtUsername, cfg.RtPassword);
+}

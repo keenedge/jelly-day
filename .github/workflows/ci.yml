@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet test src/Jellyfin.Plugin.Tor2Jelly.Tests
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tor2jelly-plugin
+          path: dist/*.zip

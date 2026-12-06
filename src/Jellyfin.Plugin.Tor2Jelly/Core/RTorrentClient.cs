@@ -1,0 +1,252 @@
+using System;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Jellyfin.Plugin.Tor2Jelly.Core;
+
+/// <summary>Pushes .torrent files to rtorrent over XML-RPC (Whatbox exposes https://SERVER.whatbox.ca/xmlrpc).</summary>
+public class RTorrentClient
+{
+    private readonly HttpClient _http;
+    private readonly Uri _url;
+    private readonly AuthenticationHeaderValue? _auth;
+
+    /// <summary>Initializes a new instance of the <see cref="RTorrentClient"/> class.</summary>
+    /// <param name="http">HttpClient.</param>
+    /// <param name="url">XML-RPC URL.</param>
+    /// <param name="username">Username, or empty for no auth.</param>
+    /// <param name="password">Password.</param>
+    public RTorrentClient(HttpClient http, string url, string username, string password)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u))
+        {
+            throw new RTorrentException("The rtorrent XML-RPC URL is not set (for Whatbox: https://SERVER.whatbox.ca/xmlrpc).");
+        }
+
+        _http = http;
+        _url = u;
+        if (!string.IsNullOrEmpty(username))
+        {
+            _auth = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{username}:{password}")));
+        }
+    }
+
+    /// <summary>Asks rtorrent for its version.</summary>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The version string.</returns>
+    public async Task<string> PingAsync(CancellationToken ct)
+    {
+        var result = await CallAsync("system.client_version", [], ct).ConfigureAwait(false);
+        return result?.Value ?? string.Empty;
+    }
+
+    /// <summary>Adds (and by default starts) a torrent.</summary>
+    /// <param name="torrent">.torrent bytes.</param>
+    /// <param name="directory">Download folder, or empty for rtorrent's default.</param>
+    /// <param name="label">ruTorrent label.</param>
+    /// <param name="start">Whether to start it right away.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>A task.</returns>
+    public async Task AddAsync(byte[] torrent, string directory, string label, bool start, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(directory))
+        {
+            // rtorrent only creates the last folder level itself, so a new Shows/<Series>/ folder would leave
+            // a multi-file torrent stopped with "Could not create directory". Best effort: execute may be blocked.
+            try
+            {
+                await CallAsync("execute.throw", [Str(string.Empty), Str("mkdir"), Str("-p"), Str(directory)], ct).ConfigureAwait(false);
+            }
+            catch (RTorrentException)
+            {
+            }
+        }
+
+        var args = new System.Collections.Generic.List<XElement>
+        {
+            Str(string.Empty),
+            new("base64", Convert.ToBase64String(torrent)),
+        };
+        if (!string.IsNullOrEmpty(directory))
+        {
+            args.Add(Str($"d.directory.set=\"{Quote(directory)}\""));
+        }
+
+        if (!string.IsNullOrEmpty(label))
+        {
+            args.Add(Str($"d.custom1.set=\"{Quote(label)}\"")); // ruTorrent shows custom1 as the label
+        }
+
+        // Load without starting, then start explicitly: Whatbox's rtorrent leaves load.raw_start torrents paused.
+        await CallAsync("load.raw", args.ToArray(), ct, "rtorrent rejected the torrent").ConfigureAwait(false);
+        if (start)
+        {
+            await StartAsync(InfoHash(torrent), ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>SHA-1 of the bencoded info dict, upper-case hex, the way rtorrent names torrents.</summary>
+    /// <param name="torrent">.torrent bytes.</param>
+    /// <returns>The info hash.</returns>
+    public static string InfoHash(byte[] torrent)
+    {
+        if (torrent.Length == 0 || torrent[0] != (byte)'d')
+        {
+            throw new RTorrentException("Not a torrent file.");
+        }
+
+        try
+        {
+            var i = 1;
+            while (torrent[i] != (byte)'e')
+            {
+                var keyEnd = Skip(torrent, i);
+                var colon = Array.IndexOf(torrent, (byte)':', i);
+                var key = Encoding.ASCII.GetString(torrent, colon + 1, keyEnd - colon - 1);
+                var valEnd = Skip(torrent, keyEnd);
+                if (key == "info")
+                {
+                    return Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(torrent.AsSpan(keyEnd, valEnd - keyEnd)));
+                }
+
+                i = valEnd;
+            }
+        }
+        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentException or FormatException)
+        {
+            throw new RTorrentException("The torrent file is damaged.", ex);
+        }
+
+        throw new RTorrentException("The torrent file has no info section.");
+    }
+
+    private static int Skip(byte[] data, int i)
+    {
+        var c = data[i];
+        if (c == (byte)'i')
+        {
+            return Array.IndexOf(data, (byte)'e', i) + 1;
+        }
+
+        if (c == (byte)'l' || c == (byte)'d')
+        {
+            i++;
+            while (data[i] != (byte)'e')
+            {
+                i = Skip(data, i);
+            }
+
+            return i + 1;
+        }
+
+        var colon = Array.IndexOf(data, (byte)':', i);
+        var len = int.Parse(Encoding.ASCII.GetString(data, i, colon - i), System.Globalization.CultureInfo.InvariantCulture);
+        return colon + 1 + len;
+    }
+
+    private static XElement Str(string value) => new("string", value);
+
+    private async Task StartAsync(string hash, CancellationToken ct)
+    {
+        RTorrentException? last = null;
+        for (var attempt = 0; attempt < 20; attempt++) // loading is asynchronous; wait up to ~5 s for it to appear
+        {
+            try
+            {
+                await CallAsync("d.open", [Str(hash)], ct).ConfigureAwait(false);
+                await CallAsync("d.start", [Str(hash)], ct).ConfigureAwait(false);
+                try
+                {
+                    await CallAsync("d.resume", [Str(hash)], ct).ConfigureAwait(false); // clears ruTorrent's "paused" state
+                }
+                catch (RTorrentException)
+                {
+                }
+
+                return;
+            }
+            catch (RTorrentException ex)
+            {
+                last = ex;
+                await Task.Delay(250, ct).ConfigureAwait(false);
+            }
+        }
+
+        throw new RTorrentException("The torrent was added but rtorrent would not start it: " + last?.Message, last);
+    }
+
+    /// <summary>Builds an XML-RPC request body.</summary>
+    /// <param name="method">Method name.</param>
+    /// <param name="args">Typed values, e.g. &lt;string&gt;.</param>
+    /// <returns>The XML.</returns>
+    internal static string BuildCall(string method, XElement[] args)
+    {
+        var doc = new XDocument(
+            new XDeclaration("1.0", "utf-8", null),
+            new XElement(
+                "methodCall",
+                new XElement("methodName", method),
+                new XElement("params", args.Select(a => new XElement("param", new XElement("value", a))))));
+        return doc.Declaration + doc.ToString(SaveOptions.DisableFormatting);
+    }
+
+    private static string Quote(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+
+    private async Task<XElement?> CallAsync(string method, XElement[] args, CancellationToken ct, string failure = "Could not reach rtorrent")
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, _url)
+        {
+            Content = new StringContent(BuildCall(method, args), Encoding.UTF8, "text/xml"),
+        };
+        req.Headers.Authorization = _auth;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(60));
+        string body;
+        try
+        {
+            using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var hint = (int)resp.StatusCode == 401 ? " (check the Whatbox username and password)" : string.Empty;
+                throw new RTorrentException($"{failure}: HTTP {(int)resp.StatusCode}{hint}.");
+            }
+
+            body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new RTorrentException($"{failure}: {ex.Message}", ex);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new RTorrentException($"{failure}: timed out.", ex);
+        }
+
+        XDocument doc;
+        try
+        {
+            doc = XDocument.Parse(body);
+        }
+        catch (XmlException ex)
+        {
+            throw new RTorrentException($"{failure}: the reply was not XML-RPC.", ex);
+        }
+
+        var fault = doc.Root?.Element("fault");
+        if (fault is not null)
+        {
+            var msg = fault.Descendants("member")
+                .FirstOrDefault(m => (string?)m.Element("name") == "faultString")?
+                .Element("value")?.Value ?? "unknown fault";
+            throw new RTorrentException($"{failure}: {msg}");
+        }
+
+        return doc.Root?.Element("params")?.Element("param")?.Element("value");
+    }
+}
