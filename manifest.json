@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/keenedge/jelly-day/main/images/jelly-day.png",
     "versions": [
       {
+        "version": "1.3.3.0",
+        "changelog": "The Torrents section in Jellyfin's search is now off unless an admin turns it on in settings.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/keenedge/jelly-day/releases/download/v1.3.3.0/jelly-day_1.3.3.0_jellyfin-12.zip",
+        "checksum": "23360c92252c4d8a29ddd1400e61bba0",
+        "timestamp": "2026-12-06T06:28:37Z"
+      },
+      {
         "version": "1.3.2.0",
         "changelog": "Fix: searches whose results contain apostrophes (e.g. Breaking Bad) no longer fail.",
         "targetAbi": "12.0.0.0",
