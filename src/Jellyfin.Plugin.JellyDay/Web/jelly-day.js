@@ -120,6 +120,25 @@
         xhr.send(body ? JSON.stringify(body) : null);
     }
 
+    // 1080p and 2160p switch on and off independently; with neither on (or All pressed) there is no quality filter.
+    function toggleRes(current, value) {
+        if (!value) { return ''; }
+        var order = ['1080p', '2160p'];
+        var on = {};
+        var parts = current ? current.split(',') : [];
+        for (var i = 0; i < parts.length; i++) { on[parts[i]] = true; }
+        on[value] = !on[value];
+        var out = [];
+        for (var j = 0; j < order.length; j++) {
+            if (on[order[j]]) { out.push(order[j]); }
+        }
+        return out.join(',');
+    }
+
+    function resLabel(res) {
+        return res.split(',').join(' or ');
+    }
+
     function resParam(res) {
         return res ? '&res=' + encodeURIComponent(res) : '';
     }
@@ -669,10 +688,10 @@
             '<button type="button" class="jd-f jd-btn2" data-type="">All</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="movies">Movies</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="tv">TV</button>' +
-            '<span class="jd-radios" role="radiogroup" aria-label="Quality">' +
-            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="1080p">1080p</button>' +
-            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="2160p">2160p</button>' +
-            '<button type="button" class="jd-f jd-btn2" role="radio" data-res="">All qualities</button>' +
+            '<span class="jd-radios" role="group" aria-label="Quality">' +
+            '<button type="button" class="jd-f jd-btn2" data-res="1080p">1080p</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-res="2160p">2160p</button>' +
+            '<button type="button" class="jd-f jd-btn2" data-res="">All qualities</button>' +
             '</span>' +
             '<button type="button" class="jd-f jd-btn2" data-act="free">Freeleech only</button>' +
             '<button type="button" class="jd-f jd-btn2" data-act="downloads">Downloads</button>' +
@@ -730,9 +749,10 @@
         }
         var res = overlay.querySelectorAll('[data-res]');
         for (var j = 0; j < res.length; j++) {
-            var on = res[j].getAttribute('data-res') === state.res;
+            var v = res[j].getAttribute('data-res');
+            var on = v ? (',' + state.res + ',').indexOf(',' + v + ',') >= 0 : !state.res;
             (on ? addClass : removeClass)(res[j], 'jd-on');
-            res[j].setAttribute('aria-checked', on ? 'true' : 'false');
+            res[j].setAttribute('aria-pressed', on ? 'true' : 'false');
         }
         var dl = overlay.querySelector('[data-act="downloads"]');
         (state.view === 'downloads' ? addClass : removeClass)(dl, 'jd-on');
@@ -770,7 +790,7 @@
             state.results = (data && data.results) || [];
             var total = (data && data.total) || state.results.length;
             var other = ((data && data.allQualities) || 0) - total;
-            message(!state.results.length ? (other > 0 ? 'No ' + state.res + ' matches; ' + other + ' in other qualities. Pick “All qualities” to see them.' : 'No matches.') :
+            message(!state.results.length ? (other > 0 ? 'No ' + resLabel(state.res) + ' matches; ' + other + ' in other qualities. Pick “All qualities” to see them.' : 'No matches.') :
                 groupCount(state.results) + (groupCount(state.results) === 1 ? ' title' : ' titles') + ', ' + total + ' torrents. Open a title to see its torrents.');
             renderResults();
             var first = overlay.querySelector('.jd-group, .jd-row');
@@ -972,7 +992,7 @@
         if (act === 'downloads') { showDownloads(); return; }
         if (act === 'close') { close(); return; }
         if (act === 'free') { state.free = !state.free; backToSearch(); return; }
-        if (el.hasAttribute('data-res')) { state.res = el.getAttribute('data-res'); backToSearch(); return; }
+        if (el.hasAttribute('data-res')) { state.res = toggleRes(state.res, el.getAttribute('data-res')); backToSearch(); return; }
         if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); backToSearch(); return; }
         if (el.hasAttribute('data-more')) { toggleCopies(el); return; }
         if (el.hasAttribute('data-gtoggle')) {
@@ -1315,13 +1335,13 @@
         var focusedRow = ss.el.contains(document.activeElement) ? document.activeElement.getAttribute('data-ss') : null;
         var focusedCard = ss.el.contains(document.activeElement) ? document.activeElement.getAttribute('data-gkey') : null;
         var html = '<h2 class="sectionTitle sectionTitle-cards padded-left padded-right">Torrents' +
-            '<span class="jd-ss-hint">from TorrentDay' + (state.res ? ' · ' + esc(state.res) + ' only' : '') + '</span></h2><div class="padded-left padded-right">';
+            '<span class="jd-ss-hint">from TorrentDay' + (state.res ? ' · ' + esc(resLabel(state.res)) + ' only' : '') + '</span></h2><div class="padded-left padded-right">';
         if (ss.loading) {
             html += '<div class="jd-ss-msg">Searching TorrentDay for “' + esc(ss.q) + '”…</div>';
         } else if (ss.err) {
             html += '<div class="jd-ss-msg jd-err">' + esc(ss.err) + '</div>';
         } else if (!ss.results.length) {
-            html += '<div class="jd-ss-msg">No ' + (state.res ? esc(state.res) + ' ' : '') + 'torrents found for “' + esc(ss.q) + '”.</div>';
+            html += '<div class="jd-ss-msg">No ' + (state.res ? esc(resLabel(state.res)) + ' ' : '') + 'torrents found for “' + esc(ss.q) + '”.</div>';
         } else {
             html += '<div class="jd-ss-msg">Open a title, then press OK (or click) twice on a torrent to send it to the seedbox.</div><div class="jd-ss-list">';
             html += listHtml(ss.results, SS_LIMIT, 'jd-ss', function (r, i) {

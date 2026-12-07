@@ -52,7 +52,7 @@ public partial class JellyDayController : ControllerBase
     /// <param name="q">Search text, or an IMDb id (tt0903747) for one title's torrents.</param>
     /// <param name="free">Freeleech only.</param>
     /// <param name="type">movies, tv, or empty for everything.</param>
-    /// <param name="res">Only this resolution (1080p, 2160p, ...), or empty for every quality.</param>
+    /// <param name="res">Only these resolutions, comma-separated (1080p,2160p), or empty for every quality.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>Ranked results.</returns>
     [HttpGet("Search")]
@@ -80,7 +80,8 @@ public partial class JellyDayController : ControllerBase
             var total = ranked.Count;
             if (!string.IsNullOrWhiteSpace(res))
             {
-                ranked = ranked.Where(r => string.Equals(r.Resolution, res.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                var wanted = res.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                ranked = ranked.Where(r => wanted.Contains(r.Resolution, StringComparer.OrdinalIgnoreCase)).ToList();
             }
 
             return new SearchResultDto(ResultOrder.Unique(ranked, _service.MaxResults).Select(ResultDto.From).ToList(), ranked.Count, total);
