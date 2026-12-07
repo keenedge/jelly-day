@@ -29,6 +29,7 @@
     var noHeaderSince = 0;
     var state = { q: '', type: '', res: '1080p', free: false, results: [], armed: null, busy: false, view: 'search' };
     var dlTimer = null;
+    var FILTER_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg>';
     var SEARCH_HINT = 'Open a title, then press OK (or click) twice on a torrent to send it to the seedbox. Press Right for other copies (+N). Back closes this screen.';
     var DL_HINT = 'What has been sent to the seedbox, refreshed every few seconds. Back closes this screen.';
 
@@ -540,7 +541,66 @@
             '.jd-modern{background:none;border:0;color:inherit;padding:12px;margin:0 2px;border-radius:50%;cursor:pointer;display:-webkit-inline-flex;display:inline-flex;}',
             '.jd-modern:hover,.jd-modern:focus{background:rgba(255,255,255,.1);outline:none;}',
             '.jd-fab{position:fixed;right:20px;bottom:20px;z-index:9999;width:56px;height:56px;border-radius:50%;border:0;background:#00a4dc;color:#fff;cursor:pointer;',
-            'display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;}'
+            'display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;}',
+            '.jd-filters{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:center;align-items:center;}',
+            '.jd-top>.jd-filters{margin:0;}',
+            '.jd-filters>*{margin:6px 10px 6px 0;}',
+            '.jd-filterbtn,.jd-xbtn,.jd-backdrop,.jd-sheethead,.jd-flabel,.jd-done{display:none;}',
+            // Phones: only the search box and the results. The filters (and Downloads) move into a sheet that slides
+            // up from the bottom when Filters is tapped; a dot on the button counts filters changed from the defaults.
+            '@media (max-width:760px){',
+            '#jd-overlay{font-size:15px;}',
+            '.jd-top{padding:8px 8px 4px;-webkit-flex-wrap:nowrap;flex-wrap:nowrap;}',
+            '.jd-top>*{margin:0 6px 0 0;}',
+            '.jd-title,.jd-searchbtn,.jd-hint,.jd-closebtn{display:none;}',
+            '#jd-q{-webkit-flex:1 1 auto;flex:1 1 auto;min-width:0;font-size:16px;padding:9px 12px;border-width:2px;border-radius:20px;}',
+            '.jd-filterbtn{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;position:relative;font-size:14px;padding:8px 10px;border-width:2px;border-radius:20px;white-space:nowrap;}',
+            '.jd-filterbtn svg{margin-right:4px;}',
+            '.jd-badge{display:none;position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#00a4dc;color:#fff;font-size:11px;line-height:18px;text-align:center;}',
+            '.jd-filterbtn.jd-has .jd-badge{display:block;}',
+            '.jd-xbtn{display:block;font-size:16px;padding:8px 11px;border-width:2px;border-radius:20px;margin-right:0;}',
+            '.jd-filters{display:none;position:fixed;left:0;right:0;bottom:0;z-index:100001;margin:0;padding:6px 16px 16px;',
+            'padding-bottom:calc(16px + env(safe-area-inset-bottom));background:#1a2026;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.5);max-height:85vh;overflow-y:auto;}',
+            '#jd-overlay.jd-sheet .jd-filters{display:-webkit-flex;display:flex;}',
+            '#jd-overlay.jd-sheet .jd-backdrop{display:block;position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.55);margin:0;}',
+            '.jd-sheethead{display:block;-webkit-flex:1 1 100%;flex:1 1 100%;text-align:center;font-weight:600;font-size:16px;padding:6px 0 4px;}',
+            '.jd-sheethead:before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#555;margin:0 auto 10px;}',
+            '.jd-flabel{display:block;-webkit-flex:1 1 100%;flex:1 1 100%;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#999;margin:12px 0 4px;}',
+            '.jd-filters>*{margin:4px 8px 4px 0;}',
+            '.jd-filters .jd-btn2{font-size:16px;padding:10px 16px;border-width:2px;border-radius:20px;}',
+            '.jd-radios{display:-webkit-flex;display:flex;margin:0;}',
+            '.jd-radios>*{margin:4px 8px 4px 0;}',
+            '.jd-done{display:block;-webkit-flex:1 1 100%;flex:1 1 100%;margin:16px 0 0 !important;background:#00a4dc !important;border-color:#00a4dc !important;color:#fff !important;font-weight:600;}',
+            '.jd-msg{padding:2px 12px 6px;min-height:0;font-size:13px;}',
+            '.jd-list{padding:2px 8px 30px;}',
+            '.jd-group{padding:8px;margin-bottom:8px;border-width:2px;border-left-width:5px;font-size:15px;}',
+            '.jd-poster{-webkit-flex:0 0 60px;flex:0 0 60px;width:60px;height:90px;margin-right:10px;}',
+            '.jd-kind{font-size:11px;}',
+            '.jd-gtitle{font-size:18px;margin:2px 0 4px;}',
+            '.jd-overview{font-size:13px;-webkit-line-clamp:3;}',
+            '.jd-gsum{font-size:13px;margin-top:4px;}',
+            '.jd-gbody{margin:0 0 12px 6px;}',
+            '.jd-season{font-size:14px;margin:8px 0 6px 2px;}',
+            '.jd-row{padding:8px 10px;font-size:14px;border-width:2px;border-left-width:5px;}',
+            '.jd-name{font-size:14px;}',
+            '.jd-meta{font-size:12px;margin-top:3px;}',
+            '.jd-tag{font-size:11px;margin:4px 4px 0 0;padding:1px 5px;}',
+            '.jd-warn{font-size:12px;}',
+            '.jd-act{font-size:14px;margin-top:6px;}',
+            '.jd-eps{margin:0 0 4px 8px;}',
+            '.jd-fld{font-size:15px;min-width:44px;padding:2px 6px;margin-left:4px;}',
+            '.jd-fld>span{font-size:9px;}',
+            '.jd-line{margin-bottom:6px;}',
+            '.jd-more{-webkit-flex:0 0 52px;flex:0 0 52px;margin-left:6px;border-width:2px;}',
+            '.jd-more b{font-size:16px;}',
+            '.jd-more span{font-size:10px;}',
+            '.jd-copies{margin:-2px 0 10px 14px;}',
+            '.jd-copy{padding:6px 10px;font-size:13px;}',
+            '.jd-copy .jd-name{font-size:13px;}',
+            '.jd-epbtn{font-size:14px;padding:6px 12px;border-width:2px;margin-bottom:6px;}',
+            '.jd-epbox{margin-left:10px;}',
+            '.jd-fab{right:14px;bottom:14px;width:48px;height:48px;}',
+            '}'
         ].join('');
         var style = document.createElement('style');
         style.id = 'jd-style';
@@ -684,19 +744,28 @@
             '<div class="jd-top">' +
             '<div class="jd-title">Jelly Day</div>' +
             '<input id="jd-q" class="jd-f" type="search" placeholder="Search TorrentDay" autocomplete="off" />' +
-            '<button type="button" class="jd-f jd-btn2" data-act="search">Search</button>' +
+            '<button type="button" class="jd-f jd-btn2 jd-searchbtn" data-act="search">Search</button>' +
+            '<button type="button" class="jd-f jd-btn2 jd-filterbtn" data-act="filters" aria-haspopup="dialog">' + FILTER_ICON + '<span>Filters</span><b class="jd-badge"></b></button>' +
+            '<button type="button" class="jd-f jd-btn2 jd-xbtn" data-act="close" aria-label="Close">✕</button>' +
+            '<div class="jd-backdrop"></div>' +
+            '<div class="jd-filters" role="group" aria-label="Filters">' +
+            '<div class="jd-sheethead">Filters</div>' +
+            '<span class="jd-flabel">Show</span>' +
             '<button type="button" class="jd-f jd-btn2" data-type="">All</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="movies">Movies</button>' +
             '<button type="button" class="jd-f jd-btn2" data-type="tv">TV</button>' +
+            '<span class="jd-flabel">Quality</span>' +
             '<span class="jd-radios" role="group" aria-label="Quality">' +
             '<button type="button" class="jd-f jd-btn2" data-res="1080p">1080p</button>' +
             '<button type="button" class="jd-f jd-btn2" data-res="2160p">2160p</button>' +
             '<button type="button" class="jd-f jd-btn2" data-res="">All qualities</button>' +
             '</span>' +
+            '<span class="jd-flabel">More</span>' +
             '<button type="button" class="jd-f jd-btn2" data-act="free">Freeleech only</button>' +
             '<button type="button" class="jd-f jd-btn2" data-act="downloads">Downloads</button>' +
-            '<button type="button" class="jd-f jd-btn2" data-act="close">Close</button>' +
-            '</div>' +
+            '<button type="button" class="jd-f jd-btn2 jd-closebtn" data-act="close">Close</button>' +
+            '<button type="button" class="jd-f jd-btn2 jd-done" data-act="sheetdone">Show results</button>' +
+            '</div></div>' +
             '<div class="jd-msg" aria-live="polite"></div>' +
             '<div class="jd-hint"></div>' +
             '<div class="jd-list"></div>';
@@ -760,6 +829,32 @@
         var free = overlay.querySelector('[data-act="free"]');
         (state.free ? addClass : removeClass)(free, 'jd-on');
         free.setAttribute('aria-pressed', state.free ? 'true' : 'false');
+        var changed = (state.type ? 1 : 0) + (state.res !== '1080p' ? 1 : 0) + (state.free ? 1 : 0);
+        var fb = overlay.querySelector('.jd-filterbtn');
+        (changed ? addClass : removeClass)(fb, 'jd-has');
+        fb.querySelector('.jd-badge').textContent = changed ? String(changed) : '';
+    }
+
+    // ---------- phone filter sheet ----------
+
+    function sheetOpen() {
+        return !!overlay && /(^| )jd-sheet( |$)/.test(overlay.className);
+    }
+
+    function openSheet() {
+        state.sheetDirty = false;
+        addClass(overlay, 'jd-sheet');
+        focusEl(overlay.querySelector('.jd-filters .jd-on') || overlay.querySelector('.jd-filters .jd-btn2'));
+    }
+
+    // Closes the sheet; the search runs again if a filter changed while it was open.
+    function closeSheet(rerun) {
+        removeClass(overlay, 'jd-sheet');
+        try { overlay.querySelector('.jd-filterbtn').focus(); } catch (e) { /* ignore */ }
+        if (rerun && state.sheetDirty) {
+            state.sheetDirty = false;
+            backToSearch();
+        }
     }
 
     function search() {
@@ -989,11 +1084,23 @@
         }
         var act = el.getAttribute('data-act');
         if (act === 'search') { search(); return; }
-        if (act === 'downloads') { showDownloads(); return; }
+        if (act === 'filters') { openSheet(); return; }
+        if (act === 'sheetdone') { closeSheet(true); return; }
+        if (act === 'downloads') {
+            if (sheetOpen()) { closeSheet(false); }
+            showDownloads();
+            return;
+        }
         if (act === 'close') { close(); return; }
-        if (act === 'free') { state.free = !state.free; backToSearch(); return; }
-        if (el.hasAttribute('data-res')) { state.res = toggleRes(state.res, el.getAttribute('data-res')); backToSearch(); return; }
-        if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); backToSearch(); return; }
+        var filter = false;
+        if (act === 'free') { state.free = !state.free; filter = true; }
+        if (el.hasAttribute('data-res')) { state.res = toggleRes(state.res, el.getAttribute('data-res')); filter = true; }
+        if (el.hasAttribute('data-type')) { state.type = el.getAttribute('data-type'); filter = true; }
+        if (filter) {
+            // In the phone sheet, collect the changes and search once when it closes.
+            if (sheetOpen()) { state.sheetDirty = true; syncToggles(); } else { backToSearch(); }
+            return;
+        }
         if (el.hasAttribute('data-more')) { toggleCopies(el); return; }
         if (el.hasAttribute('data-gtoggle')) {
             if (toggleGroup(el, overlay)) {
@@ -1019,6 +1126,11 @@
 
     function onClick(e) {
         var el = e.target;
+        if (el && el.className === 'jd-backdrop') {
+            e.preventDefault();
+            closeSheet(true);
+            return;
+        }
         while (el && el !== overlay && !(el.className && String(el.className).indexOf('jd-f') >= 0)) {
             el = el.parentNode;
         }
@@ -1123,7 +1235,7 @@
         var inInput = document.activeElement && document.activeElement.id === 'jd-q';
         if (isBack(e)) {
             e.preventDefault();
-            if (state.armed) { disarm(); } else { close(); }
+            if (sheetOpen()) { closeSheet(true); } else if (state.armed) { disarm(); } else { close(); }
             return;
         }
         if (k === KEY.ENTER) {
