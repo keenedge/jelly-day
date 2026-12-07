@@ -29,13 +29,43 @@ HDR/DV/Atmos/x265 extras and freeleech; CAM/TS copies sink with a warning and de
    - URL: `https://keenedge.github.io/jelly-day/manifest.json`
      (the longer `https://raw.githubusercontent.com/keenedge/jelly-day/main/manifest.json` serves the same file)
 2. Dashboard → Plugins → **Catalog** → **Jelly Day** (under General) → **Install**, then restart Jellyfin.
-3. Dashboard → Plugins → **Jelly Day**: paste the TorrentDay cookie, the rtorrent XML-RPC address
+3. Dashboard → Plugins → **Jelly Day**: paste the TorrentDay cookie (see
+   [Getting the TorrentDay cookie](#getting-the-torrentday-cookie)), the rtorrent XML-RPC address
    (`https://SERVER.whatbox.ca/xmlrpc`), username and password, check the folders, **Save**, then
    **Test the rtorrent connection**.
 
 New versions then show up in Jellyfin like any other plugin update (Dashboard → Plugins shows "update
 available", or they install themselves if automatic plugin updates are on). Settings carry over between
 versions. If you installed an older zip by hand, the catalog version replaces it.
+
+### Getting the TorrentDay cookie
+
+TorrentDay has no API key, so Jelly Day signs in the way your browser does: with the cookie your browser
+gets when you log in. Do this on a computer (Chrome, Edge or Firefox), not a phone.
+
+1. Log in to TorrentDay in the browser, and tick "remember me" (or "keep me logged in") if it is offered,
+   so the cookie lasts longer.
+2. With a TorrentDay page open, press **F12** (Mac: **⌥ Option + ⌘ Cmd + I**) to open the developer tools,
+   and click the **Network** tab.
+3. Reload the page (**F5**, Mac: **⌘ Cmd + R**). A list of requests appears.
+4. Click the first request in the list. It has the page's name, for example `browse.php` or the site's address.
+5. In the panel that opens, under **Headers**, scroll to **Request Headers** and find **Cookie**. Its value
+   looks like `uid=1234567; pass=0a1b2c3d…` and may have more parts, such as `cf_clearance=…`.
+6. Copy the **whole** value, everything after `Cookie:`. Right-click it and choose **Copy value**, or select it
+   and press Ctrl+C. In Firefox you can also switch on **Raw** to select it more easily.
+7. In Jellyfin, open Dashboard → Plugins → **Jelly Day**, paste it into **Cookie**, and **Save**.
+8. Set **Site address** to the address you were on, for example `https://www.torrentday.com/` (TorrentDay
+   has several mirror addresses, and the cookie belongs to the one you logged in on).
+9. If the cookie has a `cf_clearance=` part, the site is behind Cloudflare. Then also copy the
+   **User-Agent** request header from the same request and paste it into **User-Agent**, because
+   Cloudflare's cookie only works with the browser that got it.
+
+Treat the cookie like a password: anyone who has it can use your TorrentDay account. Jelly Day keeps it on
+the Jellyfin server and never shows it to other users.
+
+When a search says the cookie expired, or TorrentDay sent Jelly Day to the login page, log in to TorrentDay
+again and repeat these steps. Logging out of TorrentDay in the browser ends the cookie too, so close the tab
+instead of logging out.
 
 ### Jellyfin 10.11, or installing by hand
 
